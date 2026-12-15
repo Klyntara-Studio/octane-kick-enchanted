@@ -1,0 +1,514 @@
+// Copied from octane-twitch crates/ot-app/src/main.rs @707dd4c
+//! octane-kick (webOS): native Kick client: Home, Browse, Search, channel pages, the player and its screens
+//! (ported from Octane for Twitch: behaviour from bolli-twitch, look from Stremio Origin), playing the stream's own
+//! HLS in the TV's player (no local proxy). Logs: /tmp/octane-kick/app.log; status: /tmp/octane-kick/status.json.
+//! Launch params (JSON, argv[1], under "parameters"): {"channel":"login"} opens that channel's player at once.
+
+mod app;
+mod catalog;
+#[allow(dead_code)]
+mod ffi;
+mod luna;
+mod plane;
+mod player;
+mod chat;
+mod chatset;
+mod signin;
+mod ui;
+
+use ffi::*;
+use ok_core::{chatlayout, prefs};
+use std::ffi::c_char;
+use std::io::Write;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const APP_ID: &str = "io.github.andreswhr.octane.kick";
+const DIR: &str = "/tmp/octane-kick";
+const LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+static LOG: Mutex<Option<(std::fs::File, u64)>> = Mutex::new(None);
+#[cfg(feature = "debug-log")]
+const LOG_RING_MAX: usize = 1000;
+#[cfg(feature = "debug-log")]
+static LOG_RING: Mutex<std::collections::VecDeque<String>> = Mutex::new(std::collections::VecDeque::new());
+#[cfg(feature = "debug-log")]
+static LAST_STATUS: Mutex<String> = Mutex::new(String::new());
+
+fn format_log_line(msg: &str) -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    format!("{:02}:{:02}:{:02}.{:03} {msg}\n", (t / 3_600_000) % 24, (t / 60_000) % 60, (t / 1000) % 60, t % 1000)
+}
+
+#[cfg(feature = "debug-log")]
+fn push_ring(line: &str) {
+    if let Ok(mut r) = LOG_RING.try_lock() {
+        if r.len() >= LOG_RING_MAX {
+            r.pop_front();
+        }
+        r.push_back(line.to_string());
+    }
+}
+
+fn log(msg: &str) {
+    let line = format_log_line(msg);
+    eprint!("{line}");
+    #[cfg(feature = "debug-log")]
+    push_ring(&line);
+    let mut g = LOG.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((f, written)) = g.as_mut() {
+        if *written + line.len() as u64 > LOG_MAX_BYTES {
+            let _ = f.flush();
+            let _ = std::fs::rename(format!("{DIR}/app.log"), format!("{DIR}/app.log.1"));
+            *g = std::fs::File::create(format!("{DIR}/app.log")).ok().map(|nf| (nf, 0));
+        }
+    }
+    if let Some((f, written)) = g.as_mut() {
+        if f.write_all(line.as_bytes()).is_ok() {
+            *written += line.len() as u64;
+        }
+    }
+}
+
+/// A fatal signal (a crash in native code, or the system ending the app) leaves its number in the log, which a
+/// panic or a normal quit always did but such an end did not (seen on 2026-12-13 after the TV's DNS failed: the
+/// log just stopped). Only async-signal-safe calls in the handler; the signal then acts as it would have.
+mod fatal {
+    extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+        fn raise(sig: i32) -> i32;
+        fn open(path: *const u8, flags: i32, ...) -> i32;
+        fn write(fd: i32, buf: *const core::ffi::c_void, n: usize) -> isize;
+        fn close(fd: i32) -> i32;
+    }
+    const SIGNALS: [i32; 6] = [4, 6, 7, 8, 11, 15]; // SIGILL, SIGABRT, SIGBUS, SIGFPE, SIGSEGV, SIGTERM
+    const O_WRONLY_APPEND: i32 = 0o1 | 0o2000;
+
+    extern "C" fn on_signal(sig: i32) {
+        let mut line = *b"fatal signal 00\n";
+        line[13] = b'0' + (sig / 10 % 10) as u8;
+        line[14] = b'0' + (sig % 10) as u8;
+        unsafe {
+            let fd = open(c"/tmp/octane-kick/app.log".as_ptr().cast(), O_WRONLY_APPEND);
+            if fd >= 0 {
+                write(fd, line.as_ptr().cast(), line.len());
+                close(fd);
+            }
+            write(2, line.as_ptr().cast(), line.len());
+            signal(sig, 0); // SIG_DFL
+            raise(sig);
+        }
+    }
+
+    pub fn watch() {
+        for s in SIGNALS {
+            unsafe { signal(s, on_signal as extern "C" fn(i32) as usize) };
+        }
+    }
+}
+
+fn main() {
+    let _ = std::fs::create_dir_all(DIR);
+    *LOG.lock().unwrap_or_else(|e| e.into_inner()) = std::fs::File::create(format!("{DIR}/app.log")).ok().map(|f| (f, 0));
+    std::panic::set_hook(Box::new(|p| {
+        let line = format_log_line(&format!("PANIC: {p}"));
+        eprint!("{line}");
+        #[cfg(feature = "debug-log")]
+        push_ring(&line);
+        if let Ok(mut g) = LOG.try_lock() {
+            if let Some((f, written)) = g.as_mut() {
+                if f.write_all(line.as_bytes()).is_ok() {
+                    *written += line.len() as u64;
+                }
+            }
+        }
+    }));
+    fatal::watch();
+    if let Err(e) = run() {
+        log(&format!("fatal: {e:#}"));
+        std::process::exit(1);
+    }
+}
+
+/// The app's own folder (fonts, the saved sign-in).
+fn app_dir() -> std::path::PathBuf {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| ".".into())
+}
+
+fn key_of(ev: &SdlEvent) -> Option<app::Key> {
+    // webOS: scancode at +20 (D-pad 82/81/80/79, OK 40, BACK 482), SDL keysym at +24. Media keys as Stremio Origin
+    // plat_webos.c reads them: LG's own Play button 450, FF 451, REW 452; Pause is SDL's PAUSE; Play (web 415) and the
+    // single play/pause key both arrive as AUDIOPLAY and cannot be told apart, so that one toggles.
+    let (sc, sym) = (ev.u32_at(20), ev.u32_at(24));
+    Some(match (sc, sym) {
+        (82, _) | (_, 0x4000_0052) => app::Key::Up,
+        (81, _) | (_, 0x4000_0051) => app::Key::Down,
+        (80, _) | (_, 0x4000_0050) => app::Key::Left,
+        (79, _) | (_, 0x4000_004F) => app::Key::Right,
+        (40, _) | (_, 13) | (_, 0x4000_0058) => app::Key::Ok,
+        (482, _) | (461, _) | (_, 0x4000_010E) | (_, 27) | (_, 8) => app::Key::Back,
+        (450, _) => app::Key::Play,
+        (72, _) | (_, 0x4000_0048) => app::Key::Pause,
+        (261, _) | (_, 0x4000_0105) => app::Key::PlayPause,
+        (451, _) | (286, _) | (_, 0x4000_011E) => app::Key::FastForward,
+        (452, _) | (285, _) | (_, 0x4000_011D) => app::Key::Rewind,
+        _ => return None,
+    })
+}
+
+fn run() -> anyhow::Result<()> {
+    let launch: serde_json::Value = std::env::args().nth(1).and_then(|a| serde_json::from_str(&a).ok()).unwrap_or_default();
+    let params = launch.get("parameters").cloned().unwrap_or(launch.clone());
+    log(&format!("start, params {params}"));
+
+    unsafe {
+        SDL_SetHint(cstr("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK").as_ptr(), cstr("true").as_ptr());
+        SDL_SetHint(cstr("SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT").as_ptr(), cstr("true").as_ptr());
+        anyhow::ensure!(SDL_Init(SDL_INIT_VIDEO) == 0, "SDL_Init: {}", sdl_error());
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+    }
+    let win = unsafe { SDL_CreateWindow(cstr("octane-kick").as_ptr(), 0, 0, 1920, 1080, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN) };
+    anyhow::ensure!(!win.is_null(), "SDL_CreateWindow: {}", sdl_error());
+    let ctx = unsafe { SDL_GL_CreateContext(win) };
+    anyhow::ensure!(!ctx.is_null(), "SDL_GL_CreateContext: {}", sdl_error());
+    unsafe { SDL_GL_SetSwapInterval(1) };
+    let window_id = exported_window();
+    log(&format!("exported window: {window_id:?}"));
+
+    let mut gfx = ui::gfx::Gfx::new(1920, 1080)?;
+    let font = app_dir().join("inter.ttf");
+    let mut text = ui::text::Text::new(&font.to_string_lossy())?;
+    let mut images = ui::images::Images::new(4);
+
+    let (lunah, replies) = luna::Luna::open(APP_ID)?;
+    log(&format!("luna registered as {}", lunah.name));
+    // Kick: no local proxy; the live address is resolved on a worker thread (ok_core::livesrc).
+    let live = ok_core::livesrc::LiveSource::new(
+        ok_core::http::agent(concat!("octane-kick/", env!("CARGO_PKG_VERSION"))),
+        std::sync::Arc::new(|a: &ok_core::http::Agent, slug: &str| ok_core::kick::live_master(a, slug)),
+        1080,
+    );
+    // The debug-log build: /debug/log and /debug/status on the TV's loopback (no proxy on Kick: a server of their own).
+    #[cfg(feature = "debug-log")]
+    {
+        let log_reader: ok_core::debugserve::Reader = std::sync::Arc::new(|| LOG_RING.lock().unwrap_or_else(|e| e.into_inner()).iter().map(String::as_str).collect());
+        let status_reader: ok_core::debugserve::Reader = std::sync::Arc::new(|| LAST_STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone());
+        match ok_core::debugserve::DebugServer::start(8089..8099, log_reader, status_reader) {
+            Ok(d) => log(&format!("debug-log enabled: http://127.0.0.1:{}/debug/log and /debug/status", d.port)),
+            Err(e) => log(&format!("debug server: {e}")),
+        }
+    }
+    let mut player = player::Player::new(lunah, replies, live, APP_ID, window_id);
+    player.keep_screensaver_away();
+    // The app's writable folder (data/, shipped 0777 in the ipk: the app runs unprivileged), and a saved
+    // sign-in there ({"token","login"}); else a guest.
+    let data = app_dir().join("data");
+    let _ = std::fs::create_dir_all(&data);
+    let saved = ok_core::profile::load(&data);
+    let restore_failed = saved.is_err();
+    let (token, account) = match saved {
+        Ok(Some(saved)) => (Some(saved.token), Some(saved.login)),
+        Ok(None) => (None, None),
+        Err(e) => {
+            log(&format!("restoring saved sign-in failed: {:?}", e.kind()));
+            (None, None)
+        }
+    };
+    log(&format!("signed in: {}", token.is_some()));
+    #[cfg(feature = "test-hooks")]
+    {
+        // {"fail_lists":N}: the first N lists asked fail as no answer ({"fail_refused":true}: as Twitch refusing).
+        catalog::FAIL_LISTS.store(params["fail_lists"].as_u64().unwrap_or(0) as u32, std::sync::atomic::Ordering::Relaxed);
+        catalog::FAIL_REFUSED.store(params["fail_refused"].as_bool().unwrap_or(false), std::sync::atomic::Ordering::Relaxed);
+    }
+    let catalog = catalog::Catalog::start(token.clone());
+    let mut app = app::App::new(&catalog, &data, account, token);
+    app.apply_lang();
+    if restore_failed {
+        app.toast(ok_core::i18n::tr("Octane couldn't read your saved sign-in. You can sign in again in Settings."));
+    }
+    // Launch parameter: {"mute":true} plays silently (the app's own pipeline, not the TV's volume);
+    // {"profile":"<login>"} opens a channel's page.
+    player.silent = params["mute"].as_bool().unwrap_or(false);
+    // {"say":"<line>"} posts that line in the chat with the signed-in account: only in builds made with
+    // `--features say-hook`, so no other app can make a release build write in someone's chat.
+    #[cfg(feature = "say-hook")]
+    {
+        app.say = params["say"].as_str().map(str::to_string);
+    }
+    #[cfg(feature = "test-hooks")]
+    {
+        // {"mature":true}: Settings' Mature Content Warning on for this run (not saved), to see the gate.
+        if params["mature"].as_bool() == Some(true) {
+            app.warn_mature();
+        }
+        // {"prefs":{...}}: settings for this run only (prefs.json keys); {"chatsettings":true}: Settings › Live Chat.
+        if params["prefs"].is_object() {
+            app.prefs_for_run(&params["prefs"]);
+        }
+        // {"stalls":N}: N stalls made up in the playback on screen, one every 8 s (Auto steps down after two).
+        app.fake_stalls(params["stalls"].as_u64().unwrap_or(0) as u32);
+        if params["chatsettings"].as_bool() == Some(true) {
+            app.open_chat_settings();
+        }
+        // {"manifest":"http://…"}: Settings › Updates asks this manifest instead of the newest release's.
+        if let Some(u) = params["manifest"].as_str() {
+            app.set_manifest_url(u);
+        }
+    }
+    // Apply the persisted/override language and ask webOS for the TV's UI locale.
+    app.apply_lang();
+    let _ = luna::Luna::helper_call(
+        "luna://com.webos.settingsservice/getSystemSettings",
+        r#"{"keys":["localeInfo"]}"#,
+        player::TAG_LOCALE,
+        false,
+    );
+    // After an update, What's new once (not over something a launch parameter opens); the daily look for a newer one.
+    let opens_something = ["channel", "profile", "search", "video", "clip", "tab"].iter().any(|k| !params[*k].is_null());
+    app.update_start(&catalog, opens_something);
+    // Test hook: {"tab":"favorites"} opens that menu item (Home, History, Favorites, Following, Browse, Search, Settings).
+    if let Some(tab) = params["tab"].as_str() {
+        app.open_tab(tab, &catalog);
+    }
+    if let Some(c) = params["channel"].as_str() {
+        app.open_channel(c, &mut player, &catalog);
+    }
+    if let Some(c) = params["profile"].as_str() {
+        app.open_page(c, &catalog);
+    }
+    if let Some(c) = params["search"].as_str() {
+        app.open_search(c, &catalog);
+    }
+    if let Some(v) = params["video"].as_str() {
+        app.open_video(v, params["login"].as_str().unwrap_or_default(), params["at"].as_u64().unwrap_or(0), &mut player, &catalog);
+    }
+    if let Some(c) = params["clip"].as_str() {
+        app.open_clip(c, params["login"].as_str().unwrap_or_default(), &mut player, &catalog);
+    }
+
+    // Test hook: {"keys":"right,right,ok,back"} presses those keys one by one (every 2.5 s or "key_ms", from 8 s);
+    // "wait" lets one turn pass; "okdown" and "okup" press and release OK apart (OK held: "okdown,okup" with key_ms
+    // over 400); media keys: "play", "pause", "playpause", "ff", "rew"; pointer: "move:X:Y", "click:X:Y" (1920x1080).
+    #[cfg(feature = "test-hooks")]
+    enum Step {
+        Key(app::Key, u8),
+        Pointer(f32, f32, bool),
+        Wait,
+    }
+    #[cfg(feature = "test-hooks")]
+    let mut script: std::collections::VecDeque<Step> = params["keys"]
+        .as_str()
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|k| {
+            let k = k.trim();
+            if let Some(rest) = k.strip_prefix("move:").or_else(|| k.strip_prefix("click:")) {
+                let click = k.starts_with("click:");
+                let mut parts = rest.split(':');
+                let x: f32 = parts.next()?.parse().ok()?;
+                let y: f32 = parts.next()?.parse().ok()?;
+                return Some(Step::Pointer(x, y, click));
+            }
+            match k {
+                "up" => Some(Step::Key(app::Key::Up, 3)),
+                "down" => Some(Step::Key(app::Key::Down, 3)),
+                "left" => Some(Step::Key(app::Key::Left, 3)),
+                "right" => Some(Step::Key(app::Key::Right, 3)),
+                "ok" => Some(Step::Key(app::Key::Ok, 3)),
+                "okdown" => Some(Step::Key(app::Key::Ok, 1)),
+                "okup" => Some(Step::Key(app::Key::Ok, 2)),
+                "back" => Some(Step::Key(app::Key::Back, 3)),
+                "play" => Some(Step::Key(app::Key::Play, 3)),
+                "pause" => Some(Step::Key(app::Key::Pause, 3)),
+                "playpause" => Some(Step::Key(app::Key::PlayPause, 3)),
+                "ff" => Some(Step::Key(app::Key::FastForward, 3)),
+                "rew" => Some(Step::Key(app::Key::Rewind, 3)),
+                "wait" => Some(Step::Wait),
+                _ => None,
+            }
+        })
+        .collect();
+    #[cfg(feature = "test-hooks")]
+    let mut next_key = Instant::now() + Duration::from_secs(8);
+    let t0 = Instant::now();
+    let mut last = Instant::now();
+    let mut last_status = Instant::now();
+    let (mut fps_n, mut fps_t, mut fps) = (0u32, Instant::now(), 0.0f32);
+    // The Magic Remote's cursor hides on the player after a while without pointer input (or on a D-pad key), as
+    // Stremio Origin hides it (issue #2). While hidden, webOS sends the app no motion, so it comes back on a click,
+    // the wheel or a key (which bring a motion event), not on a shake; a jitter under CURSOR_WAKE_PX is dropped.
+    const CURSOR_HIDE_AFTER: Duration = Duration::from_secs(3);
+    const CURSOR_WAKE_PX: f32 = 4.0;
+    let mut cursor_visible = true;
+    let mut last_pointer_at: Option<Instant> = None;
+    let mut last_pointer_pos: Option<(f32, f32)> = None;
+    while !app.quit {
+        let mut ev = SdlEvent([0; 56]);
+        while unsafe { SDL_PollEvent(&mut ev) } != 0 {
+            match ev.kind() {
+                SDL_QUIT => app.quit = true,
+                SDL_KEYDOWN => {
+                    if ev.u32_at(20) == 505 {
+                        app.quit = true; // EXIT
+                    } else if let Some(k) = key_of(&ev) {
+                        if app.can_hide_cursor() && cursor_visible && last_pointer_at.is_some() {
+                            unsafe { SDL_ShowCursor(SDL_DISABLE) };
+                            cursor_visible = false;
+                        }
+                        app.key_down(k, &mut player, &catalog);
+                    }
+                }
+                SDL_KEYUP => {
+                    if let Some(k) = key_of(&ev) {
+                        app.key_up(k, &mut player, &catalog);
+                    }
+                }
+                // The Magic Remote's pointer (in the window's pixels: scaled to the 1920x1080 layout).
+                SDL_MOUSEMOTION | SDL_MOUSEBUTTONDOWN => {
+                    let (mut ww, mut wh) = (0, 0);
+                    unsafe { SDL_GetWindowSize(win, &mut ww, &mut wh) };
+                    let (sx, sy) = (1920.0 / ww.max(1) as f32, 1080.0 / wh.max(1) as f32);
+                    let click = ev.kind() == SDL_MOUSEBUTTONDOWN;
+                    if click && ev.0[16] != 1 {
+                        continue; // the left button only
+                    }
+                    let (x, y) = (ev.i32_at(20) as f32 * sx, ev.i32_at(24) as f32 * sy);
+                    let moved = click
+                        || last_pointer_pos
+                            .is_none_or(|(px, py)| (x - px).abs() >= CURSOR_WAKE_PX || (y - py).abs() >= CURSOR_WAKE_PX);
+                    if moved {
+                        last_pointer_pos = Some((x, y));
+                        last_pointer_at = Some(Instant::now());
+                        if !cursor_visible {
+                            unsafe { SDL_ShowCursor(SDL_ENABLE) };
+                            cursor_visible = true;
+                        }
+                    } else if !cursor_visible {
+                        continue;
+                    }
+                    app.pointer(x, y, click, &mut player, &catalog);
+                }
+                SDL_MOUSEWHEEL => {
+                    let dy = ev.i32_at(20);
+                    if dy != 0 {
+                        last_pointer_at = Some(Instant::now());
+                        if !cursor_visible {
+                            unsafe { SDL_ShowCursor(SDL_ENABLE) };
+                            cursor_visible = true;
+                        }
+                        app.wheel(dy < 0, &mut player, &catalog);
+                    }
+                }
+                SDL_TEXTINPUT => app.text(&ev.text()),
+                _ => {}
+            }
+        }
+        #[cfg(feature = "test-hooks")]
+        if !script.is_empty() && Instant::now() >= next_key {
+            next_key = Instant::now() + Duration::from_millis(params["key_ms"].as_u64().unwrap_or(2500));
+            match script.pop_front() {
+                Some(Step::Key(k, how)) => {
+                    log(&format!("script key {k:?} ({})", ["", "down", "up", "tap"][how as usize]));
+                    if how & 1 != 0 {
+                        app.key_down(k, &mut player, &catalog);
+                    }
+                    if how & 2 != 0 {
+                        app.key_up(k, &mut player, &catalog);
+                    }
+                    log(&format!("  -> {}", app.focus_state()));
+                }
+                Some(Step::Pointer(x, y, click)) => {
+                    log(&format!("script pointer {x:.0},{y:.0} click {click}"));
+                    app.pointer(x, y, click, &mut player, &catalog);
+                    log(&format!("  -> {}", app.focus_state()));
+                }
+                Some(Step::Wait) | None => {}
+            }
+        }
+        while let Ok(m) = catalog.rx.try_recv() {
+            app.on_msg(m);
+        }
+        player.tick();
+        let dt = last.elapsed().as_secs_f32().min(0.1);
+        last = Instant::now();
+        app.tick(&mut player, &catalog, dt);
+        if app.can_hide_cursor() && cursor_visible && last_pointer_at.is_some_and(|t| t.elapsed() >= CURSOR_HIDE_AFTER) {
+            unsafe { SDL_ShowCursor(SDL_DISABLE) };
+            cursor_visible = false;
+        }
+        images.pump(3);
+
+        gfx.begin(app.clear());
+        app.draw(&mut gfx, &mut text, &mut images, &player);
+        gfx.end();
+        text.end_frame();
+        unsafe { SDL_GL_SwapWindow(win) };
+
+        fps_n += 1;
+        if fps_t.elapsed() >= Duration::from_secs(1) {
+            fps = fps_n as f32 / fps_t.elapsed().as_secs_f32();
+            fps_n = 0;
+            fps_t = Instant::now();
+        }
+        if last_status.elapsed() >= Duration::from_secs(1) {
+            last_status = Instant::now();
+            let st = serde_json::json!({
+                "version": env!("CARGO_PKG_VERSION"),
+                "debug": cfg!(feature = "debug-log"),
+                "t_s": t0.elapsed().as_secs(), "screen": app.screen_name(), "phase": format!("{:?}", player.phase),
+                "channel": player.login, "video": player.video, "first_frame_ms": player.first_frame_ms,
+                "buffering": player.buffering, "ui_fps": fps, "draw_calls": gfx.draw_calls,
+                "rss_kb": rss_kb(), "pos": player.position, "dur": player.duration, "paused": player.paused,
+                "reloads": player.reloads, "seen_time": player.seen_time, "media_id": player.media_id_present(),
+                "last_event_age_s": player.last_event_at.map(|t| t.elapsed().as_secs()),
+                "last_pos_age_s": player.last_pos_at.map(|t| t.elapsed().as_secs()),
+            });
+            let st_s = st.to_string();
+            #[cfg(feature = "debug-log")]
+            {
+                *LAST_STATUS.lock().unwrap_or_else(|e| e.into_inner()) = st_s.clone();
+            }
+            let _ = std::fs::write(format!("{DIR}/status.json"), st_s);
+        }
+    }
+    log("quit");
+    player.stop();
+    std::thread::sleep(Duration::from_millis(300));
+    unsafe { SDL_Quit() };
+    Ok(())
+}
+
+/// webOS 5+: the exported window the media pipeline renders into, covering the whole screen.
+fn exported_window() -> Option<String> {
+    type Create = unsafe extern "C" fn(i32) -> *const c_char;
+    type Set = unsafe extern "C" fn(*const c_char, *mut SdlRect, *mut SdlRect) -> u32;
+    unsafe {
+        let me = dlopen(std::ptr::null(), RTLD_NOW);
+        let create: Create = sym(me, "SDL_webOSCreateExportedWindow")?;
+        let set: Option<Set> = sym(me, "SDL_webOSSetExportedWindow");
+        let id = create(0);
+        if id.is_null() {
+            return None;
+        }
+        let id_s = std::ffi::CStr::from_ptr(id).to_string_lossy().into_owned();
+        if let Some(set) = set {
+            let mut src = SdlRect { x: 0, y: 0, w: 1920, h: 1080 };
+            let mut dst = SdlRect { x: 0, y: 0, w: 1920, h: 1080 };
+            set(id, &mut src, &mut dst);
+        }
+        if let Some(set) = set {
+            plane::init(&id_s, set);
+        }
+        Some(id_s).filter(|s| !s.is_empty())
+    }
+}
+
+fn rss_kb() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| s.lines().find(|l| l.starts_with("VmRSS:")).and_then(|l| l.split_whitespace().nth(1)?.parse().ok()))
+        .unwrap_or(0)
+}

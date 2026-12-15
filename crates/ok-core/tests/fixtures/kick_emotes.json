@@ -1,0 +1,77 @@
+[
+ {
+  "id": 668,
+  "user_id": 676,
+  "slug": "streamer2",
+  "is_banned": false,
+  "playback_url": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.000000000000.channel.REDACTED.m3u8",
+  "name_updated_at": null,
+  "vod_enabled": true,
+  "subscription_enabled": true,
+  "is_affiliate": false,
+  "emotes": [
+   {
+    "id": 1153261,
+    "channel_id": 668,
+    "name": "streamer2LK",
+    "subscribers_only": false
+   },
+   {
+    "id": 1082364,
+    "channel_id": 668,
+    "name": "streamer2AM",
+    "subscribers_only": true
+   }
+  ],
+  "can_host": true,
+  "user": {
+   "id": 676,
+   "username": "streamer2",
+   "bio": null,
+   "instagram": null,
+   "twitter": null,
+   "youtube": null,
+   "discord": null,
+   "tiktok": null,
+   "facebook": null,
+   "club": null,
+   "profile_pic": "https://files.kick.com/images/user/676/profile_image/conversion/931b4e8f-5445-427c-bd82-b473530390cc-thumb.webp"
+  }
+ },
+ {
+  "name": "Global",
+  "id": "Global",
+  "emotes": [
+   {
+    "id": 3753119,
+    "channel_id": null,
+    "name": "asmonSmash",
+    "subscribers_only": false
+   },
+   {
+    "id": 5380971,
+    "channel_id": null,
+    "name": "AURAPULSE",
+    "subscribers_only": false
+   }
+  ]
+ },
+ {
+  "name": "Emojis",
+  "id": "Emoji",
+  "emotes": [
+   {
+    "id": 1730752,
+    "channel_id": null,
+    "name": "emojiAngel",
+    "subscribers_only": false
+   },
+   {
+    "id": 1730753,
+    "channel_id": null,
+    "name": "emojiAngry",
+    "subscribers_only": false
+   }
+  ]
+ }
+]

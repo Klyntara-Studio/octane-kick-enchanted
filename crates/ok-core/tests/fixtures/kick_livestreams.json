@@ -1,0 +1,169 @@
+{
+ "current_page": 1,
+ "data": [
+  {
+   "id": 143450571,
+   "slug": "c5d84147-navigang-dia-10-la-ganga-vs-50-mujeres",
+   "channel_id": 669746,
+   "created_at": "2026-12-12 21:02:19",
+   "session_title": "Stream title 🦺 #1",
+   "is_live": true,
+   "risk_level_id": null,
+   "start_time": "2026-12-12 21:02:14",
+   "source": null,
+   "twitch_channel": null,
+   "duration": 0,
+   "language": "Spanish",
+   "is_mature": false,
+   "viewer_count": 83022,
+   "order": 5,
+   "tags": [],
+   "thumbnail": {
+    "srcset": "https://web.kick.com/api/v1/channels/669746/thumbnail.jpeg?height=1080 1920w, https://web.kick.com/api/v1/channels/669746/thumbnail.jpeg?height=720 1280w, https://web.kick.com/api/v1/channels/669746/thumbnail.jpeg?height=360 480w, https://web.kick.com/api/v1/channels/669746/thumbnail.jpeg?height=160 284w, https://web.kick.com/api/v1/channels/669746/thumbnail.jpeg?height=480 640w",
+    "src": "https://web.kick.com/api/v1/channels/669746/thumbnail.jpeg?height=720"
+   },
+   "viewers": 83022,
+   "show_view_count": true,
+   "channel": {
+    "id": 669746,
+    "user_id": 690420,
+    "slug": "streamer1",
+    "is_banned": false,
+    "playback_url": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.000000000000.channel.REDACTED.m3u8",
+    "name_updated_at": null,
+    "vod_enabled": true,
+    "subscription_enabled": true,
+    "is_affiliate": false,
+    "can_host": true,
+    "user": {
+     "id": 690420,
+     "username": "streamer1",
+     "agreed_to_terms": true,
+     "email_verified_at": null,
+     "bio": null,
+     "country": null,
+     "state": null,
+     "city": null,
+     "instagram": null,
+     "twitter": null,
+     "youtube": null,
+     "discord": null,
+     "tiktok": null,
+     "facebook": null,
+     "gender": null,
+     "club": null,
+     "profilepic": "https://files.kick.com/images/user/690420/profile_image/conversion/2b9d7205-908d-4f77-bc1d-8a3130b5b816-thumb.webp"
+    }
+   },
+   "categories": [
+    {
+     "id": 261,
+     "category_id": 2,
+     "name": "Special Events",
+     "slug": "special-events",
+     "tags": [
+      "IRL",
+      "special events",
+      "festivals"
+     ],
+     "description": null,
+     "deleted_at": null,
+     "is_mature": false,
+     "viewers": 135034,
+     "is_fallback": false,
+     "category": {
+      "id": 2,
+      "name": "IRL",
+      "slug": "irl",
+      "icon": "🎙️"
+     }
+    }
+   ]
+  },
+  {
+   "id": 143433617,
+   "slug": "6edcb651-hl-alshykh-abo-hmzh-omsry-kadryn-aa-aykaf-aldbaa",
+   "channel_id": 26869410,
+   "created_at": "2026-12-12 19:29:36",
+   "session_title": "Stream title 🦺 #1",
+   "is_live": true,
+   "risk_level_id": null,
+   "start_time": "2026-12-12 19:29:31",
+   "source": null,
+   "twitch_channel": null,
+   "duration": 0,
+   "language": "Arabic",
+   "is_mature": false,
+   "viewer_count": 42598,
+   "order": 4,
+   "tags": [],
+   "thumbnail": {
+    "srcset": "https://web.kick.com/api/v1/channels/26869410/thumbnail.jpeg?height=1080 1920w, https://web.kick.com/api/v1/channels/26869410/thumbnail.jpeg?height=720 1280w, https://web.kick.com/api/v1/channels/26869410/thumbnail.jpeg?height=360 480w, https://web.kick.com/api/v1/channels/26869410/thumbnail.jpeg?height=160 284w, https://web.kick.com/api/v1/channels/26869410/thumbnail.jpeg?height=480 640w",
+    "src": "https://web.kick.com/api/v1/channels/26869410/thumbnail.jpeg?height=720"
+   },
+   "viewers": 42598,
+   "show_view_count": true,
+   "channel": {
+    "id": 26869410,
+    "user_id": 27894320,
+    "slug": "streamer3",
+    "is_banned": false,
+    "playback_url": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.000000000000.channel.REDACTED.m3u8",
+    "name_updated_at": null,
+    "vod_enabled": true,
+    "subscription_enabled": true,
+    "is_affiliate": false,
+    "can_host": true,
+    "user": {
+     "id": 27894320,
+     "username": "streamer3",
+     "agreed_to_terms": true,
+     "email_verified_at": null,
+     "bio": null,
+     "country": null,
+     "state": null,
+     "city": null,
+     "instagram": null,
+     "twitter": null,
+     "youtube": null,
+     "discord": null,
+     "tiktok": null,
+     "facebook": null,
+     "gender": null,
+     "club": null,
+     "profilepic": "https://files.kick.com/images/user/27894320/profile_image/conversion/9220a82c-b079-4970-ab0e-9818108e2a5f-thumb.webp"
+    }
+   },
+   "categories": [
+    {
+     "id": 15,
+     "category_id": 2,
+     "name": "Just Chatting",
+     "slug": "just-chatting",
+     "tags": [
+      "IRL",
+      "Casual"
+     ],
+     "description": null,
+     "deleted_at": null,
+     "is_mature": false,
+     "viewers": 299325,
+     "is_fallback": true,
+     "category": {
+      "id": 2,
+      "name": "IRL",
+      "slug": "irl",
+      "icon": "🎙️"
+     }
+    }
+   ]
+  }
+ ],
+ "first_page_url": "https://kick.com/stream/livestreams/en?page=1",
+ "from": 1,
+ "next_page_url": "https://kick.com/stream/livestreams/en?page=2",
+ "path": "https://kick.com/stream/livestreams/en",
+ "per_page": 24,
+ "prev_page_url": null,
+ "to": 24
+}

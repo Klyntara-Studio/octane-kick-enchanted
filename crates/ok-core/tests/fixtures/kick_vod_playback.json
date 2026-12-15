@@ -1,0 +1,70 @@
+{
+ "playback_url": {
+  "dvr": "",
+  "imasdk": "",
+  "live": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.000000000000.channel.REDACTED.m3u8?token=REDACTED",
+  "thumbnail": "",
+  "video_aspect": "",
+  "vod": "https://web.kick.com/api/v1/stream/manifest.m3u8?init=REDACTED",
+  "vod_session": "https://web.kick.com/api/v1/stream/vod_session?init=REDACTED"
+ },
+ "user_session": {
+  "page_type": "",
+  "player_device_id": "",
+  "player_name": "",
+  "player_remote_played": false,
+  "player_resettable_consent_type": "",
+  "player_resettable_id": "",
+  "session_id": "2875db52-c9b6-4500-864d-addf2495a14e",
+  "viewer_connection_type": "",
+  "viewer_tier": "VIEWER_TIER_FREE",
+  "viewer_user_id": ""
+ },
+ "video_player": {
+  "datazoom_sdk": {
+   "initiate_sdk": false,
+   "sdk_available": false
+  },
+  "google_ads_sdk": {
+   "initiate_sdk": false,
+   "sdk_available": false
+  },
+  "ima_sdk": {
+   "initiate_sdk": false,
+   "sdk_available": false
+  },
+  "mux_sdk": {
+   "initiate_sdk": false,
+   "sdk_available": false
+  },
+  "pal_sdk": {
+   "initiate_sdk": false,
+   "sdk_available": false
+  },
+  "player": {
+   "player_name": "",
+   "player_software": "",
+   "player_software_version": "",
+   "player_version": ""
+  }
+ },
+ "video_session": {
+  "auto_ads_enabled": false,
+  "captions_enabled": true,
+  "creator_id": "668",
+  "video_aspect": "",
+  "video_cdn": "cloudfront",
+  "video_channel_tier": "standard",
+  "video_content_type": "Just Chatting",
+  "video_duration": 30880,
+  "video_encoding_variant": "H264",
+  "video_encryption_type": "NONE",
+  "video_id": "01a2676d-9e98-72ff-9889-0a9285168dce",
+  "video_language_code": "en",
+  "video_origin": "s3",
+  "video_series": "Stream title 🦺 #1",
+  "video_stream_monetised": "",
+  "video_stream_status": "vod",
+  "video_title": "Stream title 🦺 #1"
+ }
+}

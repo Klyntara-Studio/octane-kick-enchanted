@@ -1,0 +1,117 @@
+{
+ "channels": [
+  {
+   "id": 875396,
+   "user_id": 904404,
+   "slug": "streamer4",
+   "is_banned": false,
+   "playback_url": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.000000000000.channel.REDACTED.m3u8",
+   "name_updated_at": null,
+   "vod_enabled": true,
+   "subscription_enabled": true,
+   "is_affiliate": false,
+   "followers_count": 3519525,
+   "userId": 904404,
+   "followersCount": 3519525,
+   "following": false,
+   "subscription": false,
+   "isLive": false,
+   "recentCategories": [],
+   "can_host": true,
+   "user": {
+    "id": 904404,
+    "username": "streamer4",
+    "bio": null,
+    "club": null,
+    "profilePic": "https://files.kick.com/images/user/904404/profile_image/conversion/e344be03-aff2-4791-ae5a-22a9ac4cf89a-fullsize.webp"
+   },
+   "verified": {
+    "id": 286,
+    "channel_id": 875396,
+    "created_at": "2023-02-12T18:17:31.000000Z",
+    "updated_at": "2023-02-12T18:17:31.000000Z"
+   }
+  },
+  {
+   "id": 121234501,
+   "user_id": 122488696,
+   "slug": "streamer5",
+   "is_banned": false,
+   "playback_url": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.000000000000.channel.REDACTED.m3u8",
+   "name_updated_at": "2026-11-12 14:22:43",
+   "vod_enabled": true,
+   "subscription_enabled": true,
+   "is_affiliate": true,
+   "followers_count": 10078,
+   "userId": 122488696,
+   "followersCount": 10078,
+   "following": false,
+   "subscription": false,
+   "isLive": true,
+   "recentCategories": [],
+   "can_host": true,
+   "user": {
+    "id": 122488696,
+    "username": "streamer5",
+    "bio": null,
+    "club": null,
+    "profilePic": "https://files.kick.com/images/user/122488696/profile_image/conversion/9bc30683-5a93-4ead-a082-9654e57e6bfd-fullsize.webp"
+   },
+   "verified": null
+  }
+ ],
+ "categories": [
+  {
+   "id": 4295,
+   "category_id": 1,
+   "name": "Fortnite Zero Build",
+   "slug": "fortnite-zero-build",
+   "tags": [
+    "Shooter",
+    "Battle Royale"
+   ],
+   "description": null,
+   "deleted_at": null,
+   "is_mature": false,
+   "viewers": 36,
+   "is_fallback": false,
+   "banner": {
+    "srcset": "https://files.kick.com/images/subcategories/4295/banner/responsives/1eccbe98-c672-45b3-adfd-ea526852c6eb___banner_600_800.webp 600w, https://files.kick.com/images/subcategories/4295/banner/responsives/1eccbe98-c672-45b3-adfd-ea526852c6eb___banner_501_668.webp 501w, https://files.kick.com/images/subcategories/4295/banner/responsives/1eccbe98-c672-45b3-adfd-ea526852c6eb___banner_420_560.webp 420w, https://files.kick.com/images/subcategories/4295/banner/responsives/1eccbe98-c672-45b3-adfd-ea526852c6eb___banner_351_468.webp 351w, https://files.kick.com/images/subcategories/4295/banner/responsives/1eccbe98-c672-45b3-adfd-ea526852c6eb___banner_294_392.webp 294w, https://files.kick.com/images/subcategories/4295/banner/responsives/1eccbe98-c672-45b3-adfd-ea526852c6eb___banner_245_327.webp 245w, https://files.kick.com/images/subcategories/4295/banner/responsives/1eccbe98-c672-45b3-adfd-ea526852c6eb___banner_205_273.webp 205w",
+    "src": "https://files.kick.com/images/subcategories/4295/banner/conversion/1eccbe98-c672-45b3-adfd-ea526852c6eb-banner.webp"
+   },
+   "category": {
+    "id": 1,
+    "name": "Games",
+    "slug": "games",
+    "icon": "🕹️"
+   }
+  },
+  {
+   "id": 7184,
+   "category_id": 1,
+   "name": "LEGO Fortnite",
+   "slug": "lego-fortnite",
+   "tags": [
+    "Adventure"
+   ],
+   "description": null,
+   "deleted_at": null,
+   "is_mature": false,
+   "viewers": 2,
+   "is_fallback": false,
+   "banner": {
+    "srcset": "https://files.kick.com/images/subcategories/7184/banner/responsives/8dd0ce9c-b511-4b43-8ea4-85748b6cf53f___banner_600_600.webp 600w, https://files.kick.com/images/subcategories/7184/banner/responsives/8dd0ce9c-b511-4b43-8ea4-85748b6cf53f___banner_501_501.webp 501w, https://files.kick.com/images/subcategories/7184/banner/responsives/8dd0ce9c-b511-4b43-8ea4-85748b6cf53f___banner_420_420.webp 420w, https://files.kick.com/images/subcategories/7184/banner/responsives/8dd0ce9c-b511-4b43-8ea4-85748b6cf53f___banner_351_351.webp 351w",
+    "src": "https://files.kick.com/images/subcategories/7184/banner/conversion/8dd0ce9c-b511-4b43-8ea4-85748b6cf53f-banner.webp"
+   },
+   "category": {
+    "id": 1,
+    "name": "Games",
+    "slug": "games",
+    "icon": "🕹️"
+   }
+  }
+ ],
+ "livestreams": {
+  "tags": []
+ }
+}

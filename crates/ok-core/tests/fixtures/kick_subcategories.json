@@ -1,0 +1,76 @@
+{
+ "current_page": 1,
+ "data": [
+  {
+   "id": 15,
+   "category_id": 2,
+   "name": "Just Chatting",
+   "slug": "just-chatting",
+   "tags": [
+    "IRL",
+    "Casual"
+   ],
+   "description": null,
+   "deleted_at": null,
+   "is_mature": false,
+   "viewers": 299325,
+   "is_fallback": true,
+   "banner": {
+    "responsive": "https://files.kick.com/images/subcategories/15/banner/responsives/5546d68b-e9f9-49f9-a658-9d2ece637064___banner_408_408.webp 408w, https://files.kick.com/images/subcategories/15/banner/responsives/5546d68b-e9f9-49f9-a658-9d2ece637064___banner_341_341.webp 341w, https://files.kick.com/images/subcategories/15/banner/responsives/5546d68b-e9f9-49f9-a658-9d2ece637064___banner_285_285.webp 285w, https://files.kick.com/images/subcategories/15/banner/responsives/5546d68b-e9f9-49f9-a658-9d2ece637064___banner_238_238.webp 238w",
+    "url": "https://files.kick.com/images/subcategories/15/banner/conversion/5546d68b-e9f9-49f9-a658-9d2ece637064-banner.webp"
+   },
+   "category": {
+    "id": 2,
+    "name": "IRL",
+    "slug": "irl",
+    "icon": "🎙️"
+   }
+  },
+  {
+   "id": 8549,
+   "category_id": 2,
+   "name": "IRL",
+   "slug": "irl",
+   "tags": [
+    "Adventure"
+   ],
+   "description": null,
+   "deleted_at": null,
+   "is_mature": false,
+   "viewers": 248340,
+   "is_fallback": false,
+   "banner": {
+    "responsive": "https://files.kick.com/images/subcategories/8549/banner/responsives/7cea5198-c89c-438e-a94f-f2ead386829b___banner_408_408.webp 408w, https://files.kick.com/images/subcategories/8549/banner/responsives/7cea5198-c89c-438e-a94f-f2ead386829b___banner_341_341.webp 341w, https://files.kick.com/images/subcategories/8549/banner/responsives/7cea5198-c89c-438e-a94f-f2ead386829b___banner_285_285.webp 285w, https://files.kick.com/images/subcategories/8549/banner/responsives/7cea5198-c89c-438e-a94f-f2ead386829b___banner_238_238.webp 238w, https://files.kick.com/images/subcategories/8549/banner/responsives/7cea5198-c89c-438e-a94f-f2ead386829b___banner_199_199.webp 199w",
+    "url": "https://files.kick.com/images/subcategories/8549/banner/conversion/7cea5198-c89c-438e-a94f-f2ead386829b-banner.webp"
+   },
+   "category": {
+    "id": 2,
+    "name": "IRL",
+    "slug": "irl",
+    "icon": "🎙️"
+   }
+  }
+ ],
+ "first_page_url": "https://kick.com/api/v1/subcategories?page=1",
+ "from": 1,
+ "last_page": 3068,
+ "last_page_url": "https://kick.com/api/v1/subcategories?page=3068",
+ "links": [
+  {
+   "url": null,
+   "label": "Previous",
+   "active": false
+  },
+  {
+   "url": "https://kick.com/api/v1/subcategories?page=1",
+   "label": "1",
+   "active": true
+  }
+ ],
+ "next_page_url": "https://kick.com/api/v1/subcategories?page=2",
+ "path": "https://kick.com/api/v1/subcategories",
+ "per_page": "6",
+ "prev_page_url": null,
+ "to": 6,
+ "total": 18406
+}

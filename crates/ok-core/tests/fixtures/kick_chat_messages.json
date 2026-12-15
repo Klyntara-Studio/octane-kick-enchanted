@@ -1,0 +1,100 @@
+{
+ "status": {
+  "error": false,
+  "code": 200,
+  "message": "SUCCESS"
+ },
+ "data": {
+  "messages": [
+   {
+    "id": "00000000-0000-4000-8000-000000000007",
+    "content": "fourth",
+    "type": "message",
+    "created_at": "2026-12-11T23:40:04Z",
+    "sender": {
+     "id": 2007,
+     "username": "Viewer_7",
+     "slug": "viewer-7",
+     "identity": {
+      "color": "#FFFFFF",
+      "badges": [],
+      "badges_v2": []
+     }
+    },
+    "chat_id": 1000,
+    "user_id": 2007,
+    "metadata": "{\"message_ref\":\"1797032404900\"}"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "content": "third",
+    "type": "message",
+    "created_at": "2026-12-11T23:40:04Z",
+    "sender": {
+     "id": 2008,
+     "username": "Viewer_8",
+     "slug": "viewer-8",
+     "identity": {
+      "color": "#FFFFFF",
+      "badges": [],
+      "badges_v2": []
+     }
+    },
+    "chat_id": 1000,
+    "user_id": 2008,
+    "metadata": "{\"message_ref\":\"1797032404100\"}"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "content": "[emote:37226:KEKW] second",
+    "type": "message",
+    "created_at": "2026-12-11T23:40:02Z",
+    "sender": {
+     "id": 2006,
+     "username": "Viewer_6",
+     "slug": "viewer-6",
+     "identity": {
+      "color": "#4CFF75",
+      "badges": [],
+      "badges_v2": [
+       {
+        "name": "level",
+        "badge_type": "global",
+        "image_url": "https://ext.cdn.kick.com/chat/badges/26_level.png",
+        "metadata": {
+         "level": 26
+        },
+        "selected": true,
+        "sort_order": 1
+       }
+      ]
+     }
+    },
+    "chat_id": 1000,
+    "user_id": 2006,
+    "metadata": "{\"message_ref\":\"1797032402000\"}"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "content": "first",
+    "type": "message",
+    "created_at": "2026-12-11T23:40:00Z",
+    "sender": {
+     "id": 2005,
+     "username": "Viewer_5",
+     "slug": "viewer-5",
+     "identity": {
+      "color": "#B9D6F6",
+      "badges": [],
+      "badges_v2": []
+     }
+    },
+    "chat_id": 1000,
+    "user_id": 2005,
+    "metadata": "{\"message_ref\":\"1797032400000\"}"
+   }
+  ],
+  "cursor": "1797032405691904",
+  "pinned_message": null
+ }
+}

@@ -1,0 +1,24 @@
+# Copied from octane-twitch Cargo.toml @707dd4c
+[workspace]
+resolver = "2"
+members = ["crates/ok-core", "crates/okctl", "crates/ok-app"]
+default-members = ["crates/ok-core", "crates/okctl"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/andreswhr/octane-kick"
+# Not a library on crates.io: the app ships as an ipk on GitHub Releases.
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls", "gzip"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+debug = "line-tables-only"

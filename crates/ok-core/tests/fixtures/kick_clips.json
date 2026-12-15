@@ -1,0 +1,83 @@
+{
+ "clips": [
+  {
+   "id": "clip_01M9P8J5S8FXBR6XTWQFFDKGJ6",
+   "livestream_id": "143279773",
+   "category_id": "15",
+   "channel_id": 668,
+   "user_id": 8347285,
+   "title": "Stream title 🦺 #1",
+   "clip_url": "https://clips.kick.com/clips/d7/clip_01M9P8J5S8FXBR6XTWQFFDKGJ6/master.m3u8",
+   "thumbnail_url": "https://clips.kick.com/clips/d7/clip_01M9P8J5S8FXBR6XTWQFFDKGJ6/thumbnail.webp",
+   "privacy": "public",
+   "likes": 0,
+   "liked": false,
+   "views": 0,
+   "duration": 37,
+   "started_at": "0001-01-01T00:00:00Z",
+   "created_at": "2026-12-12T23:15:43.677724Z",
+   "vod_starts_at": 0,
+   "is_mature": true,
+   "video_url": "https://clips.kick.com/clips/d7/clip_01M9P8J5S8FXBR6XTWQFFDKGJ6/master.m3u8",
+   "view_count": 0,
+   "likes_count": 0,
+   "category": {
+    "id": 15,
+    "name": "Just Chatting",
+    "slug": "just-chatting",
+    "parent_category": "irl"
+   },
+   "creator": {
+    "id": 8347285,
+    "username": "streamer6",
+    "slug": "streamer6"
+   },
+   "channel": {
+    "id": 668,
+    "username": "streamer2",
+    "slug": "streamer2",
+    "profile_picture": "https://files.kick.com/images/user/676/profile_image/conversion/151f289a-5bff-4f31-b125-0c54c542519e-thumb.webp"
+   }
+  },
+  {
+   "id": "clip_01M9P8HCAHN3FTFJ2JFAMEMQK7",
+   "livestream_id": "143279773",
+   "category_id": "15",
+   "channel_id": 668,
+   "user_id": 50436257,
+   "title": "Stream title 🦺 #1",
+   "clip_url": "https://clips.kick.com/clips/1f/clip_01M9P8HCAHN3FTFJ2JFAMEMQK7/master.m3u8",
+   "thumbnail_url": "https://clips.kick.com/clips/1f/clip_01M9P8HCAHN3FTFJ2JFAMEMQK7/thumbnail.webp",
+   "privacy": "public",
+   "likes": 0,
+   "liked": false,
+   "views": 2,
+   "duration": 24,
+   "started_at": "0001-01-01T00:00:00Z",
+   "created_at": "2026-12-12T23:16:18.966097Z",
+   "vod_starts_at": 0,
+   "is_mature": true,
+   "video_url": "https://clips.kick.com/clips/1f/clip_01M9P8HCAHN3FTFJ2JFAMEMQK7/master.m3u8",
+   "view_count": 2,
+   "likes_count": 0,
+   "category": {
+    "id": 15,
+    "name": "Just Chatting",
+    "slug": "just-chatting",
+    "parent_category": "irl"
+   },
+   "creator": {
+    "id": 50436257,
+    "username": "streamer7",
+    "slug": "streamer7"
+   },
+   "channel": {
+    "id": 668,
+    "username": "streamer2",
+    "slug": "streamer2",
+    "profile_picture": "https://files.kick.com/images/user/676/profile_image/conversion/151f289a-5bff-4f31-b125-0c54c542519e-thumb.webp"
+   }
+  }
+ ],
+ "nextCursor": "{\"view\":0,\"id\":\"clip_01M9NK2S2VVV777BJEA91TR8JR\"}"
+}

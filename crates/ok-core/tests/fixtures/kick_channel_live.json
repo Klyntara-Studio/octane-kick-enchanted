@@ -1,0 +1,134 @@
+{
+ "id": 669746,
+ "user_id": 690420,
+ "slug": "streamer1",
+ "is_banned": false,
+ "playback_url": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.000000000000.channel.REDACTED.m3u8?token=REDACTED",
+ "vod_enabled": true,
+ "subscription_enabled": true,
+ "is_affiliate": false,
+ "followers_count": "5791719",
+ "subscriber_badges": [
+  {
+   "id": 211478,
+   "channel_id": 669746,
+   "months": 1,
+   "badge_image": {
+    "srcset": "",
+    "src": "https://files.kick.com/channel_subscriber_badges/211478/conversion/original-fullsize.png"
+   }
+  }
+ ],
+ "banner_image": {
+  "url": "https://files.kick.com/images/channel/669746/banner_image/489135e7-297b-4405-a057-5ff71138561d"
+ },
+ "livestream": {
+  "id": 143450571,
+  "slug": "c5d84147-navigang-dia-10-la-ganga-vs-50-mujeres",
+  "channel_id": 669746,
+  "created_at": "2026-12-12 21:02:19",
+  "session_title": "Stream title 🦺 #1",
+  "is_live": true,
+  "risk_level_id": null,
+  "start_time": "2026-12-12 21:02:14",
+  "source": null,
+  "twitch_channel": null,
+  "duration": 0,
+  "language": "Spanish",
+  "is_mature": false,
+  "viewer_count": 81600,
+  "thumbnail": null,
+  "lang_iso": "es",
+  "tags": [],
+  "categories": [
+   {
+    "id": 261,
+    "category_id": 2,
+    "name": "Special Events",
+    "slug": "special-events",
+    "tags": [
+     "IRL",
+     "special events",
+     "festivals"
+    ],
+    "description": null,
+    "deleted_at": null,
+    "is_mature": false,
+    "viewers": 135034,
+    "is_fallback": false,
+    "category": {
+     "id": 2,
+     "name": "IRL",
+     "slug": "irl",
+     "icon": "🎙️"
+    }
+   }
+  ]
+ },
+ "role": null,
+ "muted": false,
+ "follower_badges": [],
+ "offline_banner_image": {
+  "src": "https://files.kick.com/images/channel/669746/offline_banner/conversion/f678cbd7-0320-40db-a441-e50ae4cf43d7-fullsize.jpg",
+  "srcset": "https://files.kick.com/images/channel/669746/offline_banner/responsives/f678cbd7-0320-40db-a441-e50ae4cf43d7___fullsize_1200_675.webp 1200w, https://files.kick.com/images/channel/669746/offline_banner/responsives/f678cbd7-0320-40db-a441-e50ae4cf43d7___fullsize_1003_564.webp 1003w, https://files.kick.com/images/channel/669746/offline_banner/responsives/f678cbd7-0320-40db-a441-e50ae4cf43d7___fullsize_839_472.webp 839w, https://files.kick.com/images/channel/669746/offline_banner/responsives/f678cbd7-0320-40db-a441-e50ae4cf43d7___fullsize_702_395.webp 702w, https://files.kick.com/images/channel/669746/offline_banner/responsives/f678cbd7-0320-40db-a441-e50ae4cf43d7___fullsize_588_331.webp 588w, https://files.kick.com/images/channel/669746/offline_banner/responsives/f678cbd7-0320-40db-a441-e50ae4cf43d7___fullsize_491_276.webp 491w"
+ },
+ "verified": true,
+ "recent_categories": [
+  {
+   "id": 261,
+   "category_id": 2,
+   "name": "Special Events",
+   "slug": "special-events",
+   "tags": [
+    "IRL",
+    "special events",
+    "festivals"
+   ],
+   "description": null,
+   "deleted_at": null,
+   "is_mature": false,
+   "viewers": 135034,
+   "is_fallback": false,
+   "banner": {
+    "responsive": "https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_816_816.webp 816w, https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_682_682.webp 682w, https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_571_571.webp 571w, https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_477_477.webp 477w, https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_399_399.webp 399w, https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_334_334.webp 334w, https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_279_279.webp 279w, https://files.kick.com/images/subcategories/261/banner/responsives/dbc41a13-92bd-46cc-9c60-59be5416a5cb___banner_234_234.webp 234w",
+    "url": "https://files.kick.com/images/subcategories/261/banner/dbc41a13-92bd-46cc-9c60-59be5416a5cb"
+   },
+   "category": {
+    "id": 2,
+    "name": "IRL",
+    "slug": "irl",
+    "icon": "🎙️"
+   }
+  }
+ ],
+ "can_host": true,
+ "user": {
+  "id": 690420,
+  "username": "streamer1",
+  "bio": null,
+  "instagram": null,
+  "twitter": null,
+  "youtube": null,
+  "discord": null,
+  "tiktok": null,
+  "facebook": null,
+  "club": null,
+  "profile_pic": "https://files.kick.com/images/user/690420/profile_image/conversion/2b9d7205-908d-4f77-bc1d-8a3130b5b816-fullsize.webp"
+ },
+ "chatroom": {
+  "id": 669512,
+  "chatable_type": "App\\Models\\Channel",
+  "channel_id": 669746,
+  "created_at": "2023-01-27T01:24:44.000000Z",
+  "updated_at": "2026-12-12T21:08:47.000000Z",
+  "chat_mode_old": "public",
+  "chat_mode": "public",
+  "slow_mode": false,
+  "chatable_id": 669746,
+  "followers_mode": false,
+  "subscribers_mode": true,
+  "emotes_mode": false,
+  "message_interval": 5,
+  "following_min_duration": 0
+ }
+}
