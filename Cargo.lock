@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "ok-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "image",
@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "ok-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -456,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "okctl"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "ok-core",

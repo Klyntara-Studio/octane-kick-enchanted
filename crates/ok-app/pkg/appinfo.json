@@ -1,6 +1,6 @@
 {
   "id": "io.github.andreswhr.octane.kick",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "vendor": "Octane",
   "type": "native",
   "main": "octane-kick",
