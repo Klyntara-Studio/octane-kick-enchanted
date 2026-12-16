@@ -1,0 +1,11 @@
+name: Feature idea
+description: Something you would like Octane for Kick to do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe it and why it would help. If kick.com, Kick's own apps or Octane for Twitch already do it, say where.
+    validations:
+      required: true
