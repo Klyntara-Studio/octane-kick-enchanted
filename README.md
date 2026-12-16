@@ -60,11 +60,25 @@ interface, ported to Kick.
 
 ## Install
 
+### From the Homebrew Channel (recommended)
+
+On a TV with the [webOS Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel):
+
+1. Open the Homebrew Channel, go to **Settings** (⚙) › **Add repository** and paste:
+   ```text
+   https://raw.githubusercontent.com/andreswhr/octane-kick/main/homebrew-repository.json
+   ```
+2. Go back to the app list and install **Octane for Kick**. If it does not show up, press the reload button next to
+   the gear.
+
+Updates then show up in the Homebrew Channel, and in the app's **Settings › Updates**.
+
+### From the `.ipk`
+
 1. Download `io.github.andreswhr.octane.kick_0.1.0_arm.ipk` from the
    [v0.1.0 release](https://github.com/andreswhr/octane-kick/releases/tag/v0.1.0).
 2. Install it with one of these:
    - **webOS Homebrew Channel** or **webOS Dev Manager**: install the `.ipk` directly on a rooted or Developer Mode TV.
-     You can also add this repository as a source in the Homebrew Channel.
    - **LG webOS CLI** (`ares-*`, TV in Developer Mode): register the TV once with `ares-setup-device`, check it with
      `ares-device --device-list`, then:
      ```sh
