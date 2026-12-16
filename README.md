@@ -43,6 +43,21 @@ interface, ported to Kick.
 - **Debug build**: an optional `-debug` package logs the player's events and serves the log and the app's status on
   the TV itself, for bug reports (see [Debug build](#debug-build)).
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Home: popular live streams and a row in your language](docs/screenshots/home.jpg) | ![Browse: categories by viewers](docs/screenshots/browse.jpg) |
+| **Home** | **Browse** |
+| ![A channel page with its live stream](docs/screenshots/channel.jpg) | ![A channel's past videos and clips](docs/screenshots/channel-videos.jpg) |
+| **Channel page** | **Past videos and clips** |
+| ![A live stream with its overlay and the chat beside it](docs/screenshots/live-chat.jpg) | ![A past broadcast with its seek bar and chat replay](docs/screenshots/vod.jpg) |
+| **Live stream and chat** | **Past broadcast and chat replay** |
+| ![Settings](docs/screenshots/settings.jpg) | ![Live Chat settings with example messages](docs/screenshots/chat-settings.jpg) |
+| **Settings** | **Live Chat settings** |
+| ![The mature content warning](docs/screenshots/mature-warning.jpg) | |
+| **Mature content warning** | |
+
 ## Install
 
 1. Download `io.github.andreswhr.octane.kick_0.1.0_arm.ipk` from the
