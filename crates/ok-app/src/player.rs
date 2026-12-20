@@ -13,7 +13,7 @@ use std::sync::mpsc::Receiver;
 use std::time::Instant;
 use ok_core::livesrc::LiveSource;
 
-const TAG_OTHER: u64 = 1;
+pub(crate) const TAG_OTHER: u64 = 1;
 /// The TV's screensaver asking (bolli core/screensaver.ts).
 const TAG_SAVER: u64 = 2;
 /// The Homebrew Channel's replies, handed to the app (app/update.rs): its configuration, an install's steps.

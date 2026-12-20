@@ -525,6 +525,8 @@ pub struct App {
     // Account
     account: Option<String>,
     signin: Option<SignIn>,
+    /// The Kick authorize address of the sign-in in progress (opened in the TV browser on OK).
+    sign_url: Option<String>,
     sign_code: Option<(String, String, qrcodegen::QrCode)>,
     sign_error: Option<String>,
     prof_focus: usize,
@@ -726,6 +728,7 @@ impl App {
             ch_back: Screen::Home,
             account,
             signin: None,
+            sign_url: None,
             sign_code: None,
             sign_error: None,
             prof_focus: 0,
@@ -1143,7 +1146,8 @@ impl App {
                 self.screen = Screen::SignIn;
                 self.sign_code = None;
                 self.sign_error = None;
-                self.signin = Some(signin::SignIn::start());
+                self.sign_url = None;
+                self.signin = Some(signin::SignIn::start(&self.data_dir));
             }
         }
     }

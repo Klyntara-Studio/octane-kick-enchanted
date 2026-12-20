@@ -840,13 +840,24 @@ impl App {
         // Left frosted glass welcome + code card.
         glass::lglass_liquid(g, btex, 96.0, 160.0, 920.0, 760.0, 32.0, 0.96, 0.42, 0, self.time_s, &acc);
         t.draw(g, tr("Join the Kick community!"), 156.0, 224.0, 50, Weight::Bold, TEXT);
-        t.draw(g, tr("Scan the QR code with your phone, or enter the code below:"), 156.0, 304.0, 26, Weight::Regular, MUTED);
+        let qr_only = self.sign_code.as_ref().is_some_and(|c| c.0.is_empty());
+        if qr_only {
+            let line = t.fit(tr("Scan the QR with your phone (same Wi-Fi as the TV)."), 26, Weight::Regular, 800.0);
+            t.draw(g, &line, 156.0, 304.0, 26, Weight::Regular, MUTED);
+        } else {
+            t.draw(g, tr("Scan the QR code with your phone, or enter the code below:"), 156.0, 304.0, 26, Weight::Regular, MUTED);
+        }
 
         match &self.sign_code {
             Some((code, uri, qr)) => {
-                t.draw(g, &trf("Go to {0}", &[uri]), 156.0, 460.0, 28, Weight::Bold, acc.acc2);
-                glass::lglass_shell(g, 156.0, 520.0, 780.0, 160.0, 24.0, rgba(14, 12, 22, 170), 1.0, &acc, 0.25);
-                t.draw_centered(g, code, 156.0 + 390.0, 548.0, 92, Weight::Bold, TEXT);
+                if code.is_empty() {
+                    let line = t.fit(tr("No phone? Press OK to sign in on this TV's browser."), 28, Weight::Bold, 800.0);
+                    t.draw(g, &line, 156.0, 460.0, 28, Weight::Bold, acc.acc2);
+                } else {
+                    t.draw(g, &trf("Go to {0}", &[uri]), 156.0, 460.0, 28, Weight::Bold, acc.acc2);
+                    glass::lglass_shell(g, 156.0, 520.0, 780.0, 160.0, 24.0, rgba(14, 12, 22, 170), 1.0, &acc, 0.25);
+                    t.draw_centered(g, code, 156.0 + 390.0, 548.0, 92, Weight::Bold, TEXT);
+                }
 
                 // Floating crisp white QR card on the right.
                 let n = qr.size();

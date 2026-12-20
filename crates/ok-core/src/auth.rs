@@ -21,6 +21,7 @@ use crate::http::Agent;
 pub const AUTHORIZE_URL: &str = "https://id.kick.com/oauth/authorize";
 pub const TOKEN_URL: &str = "https://id.kick.com/oauth/token";
 pub const CHAT_URL: &str = "https://api.kick.com/public/v1/chat";
+pub const USERS_URL: &str = "https://api.kick.com/public/v1/users";
 pub const SCOPES: &str = "user:read channel:read chat:write";
 /// Kick limits a chat message to 500 characters.
 pub const MAX_CHAT_CHARS: usize = 500;
@@ -349,6 +350,27 @@ pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens>
     Ok(into_tokens(r, &t.refresh_token))
 }
 
+/// Reads `(user_id, name)` out of the answer of `GET /public/v1/users` (the signed-in user when no id is given).
+pub fn parse_user(json: &str) -> Option<(u64, String)> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let u = v.get("data")?.as_array()?.first()?;
+    let name = u.get("name")?.as_str()?.trim();
+    if name.is_empty() {
+        return None;
+    }
+    Some((u.get("user_id")?.as_u64()?, name.to_string()))
+}
+
+/// The signed-in user's id and name. Needs the `user:read` scope.
+pub fn fetch_user(a: &Agent, access_token: &str) -> anyhow::Result<(u64, String)> {
+    let resp = a
+        .get(USERS_URL)
+        .set("Authorization", &format!("Bearer {access_token}"))
+        .call()
+        .map_err(crate::http::sanitize_error)?;
+    parse_user(&resp.into_string()?).ok_or_else(|| anyhow::anyhow!("unexpected answer from Kick (users)"))
+}
+
 /// Body of `POST /public/v1/chat` for a message sent as the signed-in user.
 pub fn chat_body(broadcaster_user_id: u64, content: &str) -> anyhow::Result<String> {
     let content = content.trim();
@@ -421,6 +443,14 @@ mod tests {
         );
         assert_eq!(code_from_user_input("https://x/callback.html?state=q"), None);
         assert_eq!(code_from_user_input("   "), None);
+    }
+
+    #[test]
+    fn user_answer_is_parsed() {
+        let ok = r#"{"data":[{"email":"a@b.c","name":"Klyntara","profile_picture":"x","user_id":123}],"message":"OK"}"#;
+        assert_eq!(parse_user(ok), Some((123, "Klyntara".to_string())));
+        assert_eq!(parse_user(r#"{"data":[],"message":"OK"}"#), None);
+        assert_eq!(parse_user("not json"), None);
     }
 
     #[test]

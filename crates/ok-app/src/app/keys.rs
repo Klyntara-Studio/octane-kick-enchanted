@@ -234,7 +234,10 @@ impl App {
             Screen::SignIn => {
                 if k == Key::Back {
                     self.signin = None;
+                    self.sign_url = None;
                     self.go(0, catalog);
+                } else if k == Key::Ok {
+                    self.open_signin_browser();
                 }
             }
             Screen::Settings => {
