@@ -1,0 +1,361 @@
+diff --git a/crates/ok-app/src/app/draw_screens.rs b/crates/ok-app/src/app/draw_screens.rs
+index ad06bb0..c843631 100644
+--- a/crates/ok-app/src/app/draw_screens.rs
++++ b/crates/ok-app/src/app/draw_screens.rs
+@@ -840,13 +840,24 @@ impl App {
+         // Left frosted glass welcome + code card.
+         glass::lglass_liquid(g, btex, 96.0, 160.0, 920.0, 760.0, 32.0, 0.96, 0.42, 0, self.time_s, &acc);
+         t.draw(g, tr("Join the Kick community!"), 156.0, 224.0, 50, Weight::Bold, TEXT);
+-        t.draw(g, tr("Scan the QR code with your phone, or enter the code below:"), 156.0, 304.0, 26, Weight::Regular, MUTED);
++        let qr_only = self.sign_code.as_ref().is_some_and(|c| c.0.is_empty());
++        if qr_only {
++            let line = t.fit(tr("Scan the QR with your phone (same Wi-Fi as the TV)."), 26, Weight::Regular, 800.0);
++            t.draw(g, &line, 156.0, 304.0, 26, Weight::Regular, MUTED);
++        } else {
++            t.draw(g, tr("Scan the QR code with your phone, or enter the code below:"), 156.0, 304.0, 26, Weight::Regular, MUTED);
++        }
+ 
+         match &self.sign_code {
+             Some((code, uri, qr)) => {
+-                t.draw(g, &trf("Go to {0}", &[uri]), 156.0, 460.0, 28, Weight::Bold, acc.acc2);
+-                glass::lglass_shell(g, 156.0, 520.0, 780.0, 160.0, 24.0, rgba(14, 12, 22, 170), 1.0, &acc, 0.25);
+-                t.draw_centered(g, code, 156.0 + 390.0, 548.0, 92, Weight::Bold, TEXT);
++                if code.is_empty() {
++                    let line = t.fit(tr("No phone? Press OK to sign in on this TV's browser."), 28, Weight::Bold, 800.0);
++                    t.draw(g, &line, 156.0, 460.0, 28, Weight::Bold, acc.acc2);
++                } else {
++                    t.draw(g, &trf("Go to {0}", &[uri]), 156.0, 460.0, 28, Weight::Bold, acc.acc2);
++                    glass::lglass_shell(g, 156.0, 520.0, 780.0, 160.0, 24.0, rgba(14, 12, 22, 170), 1.0, &acc, 0.25);
++                    t.draw_centered(g, code, 156.0 + 390.0, 548.0, 92, Weight::Bold, TEXT);
++                }
+ 
+                 // Floating crisp white QR card on the right.
+                 let n = qr.size();
+diff --git a/crates/ok-app/src/app/keys.rs b/crates/ok-app/src/app/keys.rs
+index 7f2e22d..d4e658b 100644
+--- a/crates/ok-app/src/app/keys.rs
++++ b/crates/ok-app/src/app/keys.rs
+@@ -234,7 +234,10 @@ impl App {
+             Screen::SignIn => {
+                 if k == Key::Back {
+                     self.signin = None;
++                    self.sign_url = None;
+                     self.go(0, catalog);
++                } else if k == Key::Ok {
++                    self.open_signin_browser();
+                 }
+             }
+             Screen::Settings => {
+diff --git a/crates/ok-app/src/app/mod.rs b/crates/ok-app/src/app/mod.rs
+index 1ef0693..9f90e51 100644
+--- a/crates/ok-app/src/app/mod.rs
++++ b/crates/ok-app/src/app/mod.rs
+@@ -525,6 +525,8 @@ pub struct App {
+     // Account
+     account: Option<String>,
+     signin: Option<SignIn>,
++    /// The Kick authorize address of the sign-in in progress (opened in the TV browser on OK).
++    sign_url: Option<String>,
+     sign_code: Option<(String, String, qrcodegen::QrCode)>,
+     sign_error: Option<String>,
+     prof_focus: usize,
+@@ -726,6 +728,7 @@ impl App {
+             ch_back: Screen::Home,
+             account,
+             signin: None,
++            sign_url: None,
+             sign_code: None,
+             sign_error: None,
+             prof_focus: 0,
+@@ -1143,7 +1146,8 @@ impl App {
+                 self.screen = Screen::SignIn;
+                 self.sign_code = None;
+                 self.sign_error = None;
+-                self.signin = Some(signin::SignIn::start());
++                self.sign_url = None;
++                self.signin = Some(signin::SignIn::start(&self.data_dir));
+             }
+         }
+     }
+diff --git a/crates/ok-app/src/app/player.rs b/crates/ok-app/src/app/player.rs
+index 9bf8999..df17fce 100644
+--- a/crates/ok-app/src/app/player.rs
++++ b/crates/ok-app/src/app/player.rs
+@@ -390,7 +390,8 @@ impl App {
+                         self.screen = Screen::SignIn;
+                         self.sign_code = None;
+                         self.sign_error = None;
+-                        self.signin = Some(signin::SignIn::start());
++                        self.sign_url = None;
++                        self.signin = Some(signin::SignIn::start(&self.data_dir));
+                     } else if self.pl_channel.is_some() {
+                         self.ni_focus = 0;
+                         self.screen = Screen::NotInterested;
+diff --git a/crates/ok-app/src/app/settings.rs b/crates/ok-app/src/app/settings.rs
+index c35ab66..e7171c2 100644
+--- a/crates/ok-app/src/app/settings.rs
++++ b/crates/ok-app/src/app/settings.rs
+@@ -13,10 +13,21 @@ impl App {
+         self.following = Rows::default();
+         self.signin = None;
+         self.sign_code = None;
++        self.sign_url = None;
+         self.go(0, catalog);
+         self.save_sign_in();
+     }
+ 
++    /// Sign-in without a phone: opens the Kick sign-in address in the TV's own browser.
++    pub(super) fn open_signin_browser(&mut self) {
++        let Some(url) = self.sign_url.clone() else { return };
++        let p = serde_json::json!({ "id": "com.webos.app.browser", "params": { "target": url } }).to_string();
++        match crate::luna::Luna::helper_call("luna://com.webos.applicationManager/launch", &p, crate::player::TAG_OTHER, false) {
++            Ok(()) => crate::log("sign-in: opened the TV browser"),
++            Err(e) => crate::log(&format!("sign-in: could not open the TV browser: {e:#}")),
++        }
++    }
++
+     /// Applies `prefs.language` (resolved against the TV's `sys_lang`) to the global translation catalog.
+     pub fn apply_lang(&mut self) {
+         i18n::set(self.prefs.language.resolve(self.sys_lang));
+diff --git a/crates/ok-app/src/app/tick.rs b/crates/ok-app/src/app/tick.rs
+index ca79f06..2f68c2d 100644
+--- a/crates/ok-app/src/app/tick.rs
++++ b/crates/ok-app/src/app/tick.rs
+@@ -267,17 +267,24 @@ impl App {
+             while let Ok(ev) = si.rx.try_recv() {
+                 match ev {
+                     signin::Event::Code { code, uri, qr } => {
++                        self.sign_url = Some(qr.clone());
+                         self.sign_code = qrcodegen::QrCode::encode_text(&qr, qrcodegen::QrCodeEcc::Medium).ok().map(|q| (code, uri, q));
+                         self.sign_error = None;
+                     }
+                     signin::Event::SignedIn { token, login } => done = Some((token, login)),
+-                    signin::Event::Failed(e) => self.sign_error = Some(e),
++                    signin::Event::Failed(e) => {
++                        self.sign_error = Some(e);
++                        self.sign_code = None;
++                    }
+                 }
+             }
+         }
+         if let Some((token, login)) = done {
+             crate::log(&format!("signed in as {login}"));
+             self.signed_in(token, login, catalog);
++            // The sign-in may have finished in the TV browser: bring Octane back in front of it.
++            let p = serde_json::json!({ "id": crate::APP_ID }).to_string();
++            let _ = crate::luna::Luna::helper_call("luna://com.webos.applicationManager/launch", &p, crate::player::TAG_OTHER, false);
+         }
+         if self.suggest_at.is_some_and(|t| Instant::now() >= t) {
+             self.suggest_at = None;
+             catalog.ask(Ask::Suggest(self.text.clone()));
+diff --git a/crates/ok-app/src/player.rs b/crates/ok-app/src/player.rs
+index afd89da..eb4b88a 100644
+--- a/crates/ok-app/src/player.rs
++++ b/crates/ok-app/src/player.rs
+@@ -13,7 +13,7 @@ use std::sync::mpsc::Receiver;
+ use std::time::Instant;
+ use ok_core::livesrc::LiveSource;
+ 
+-const TAG_OTHER: u64 = 1;
++pub(crate) const TAG_OTHER: u64 = 1;
+ /// The TV's screensaver asking (bolli core/screensaver.ts).
+ const TAG_SAVER: u64 = 2;
+ /// The Homebrew Channel's replies, handed to the app (app/update.rs): its configuration, an install's steps.
+diff --git a/crates/ok-app/src/signin.rs b/crates/ok-app/src/signin.rs
+index 9c75f43..125f485 100644
+--- a/crates/ok-app/src/signin.rs
++++ b/crates/ok-app/src/signin.rs
+@@ -1,12 +1,20 @@
+-// Copied from octane-twitch crates/ot-app/src/signin.rs @707dd4c
+-//! Sign In (stub). Twitch's device-code flow was removed; Kick's sign-in is not written yet, so the page
+-//! only reports that it is not available. The Event/SignIn shape is kept so the screens stay in place.
++//! Sign In with Kick's official OAuth (see `ok_core::auth`). The Event/SignIn shape of the original screens is kept.
++//!
++//! The page shows a QR code (phone on the same Wi-Fi) and, for people without a phone, OK opens the same address in
++//! the TV's own browser. Either way Kick sends the user to the GitHub Pages bridge, which hands the code to the
++//! listener this thread opened on the TV.
+ 
+-use std::sync::mpsc::{channel, Receiver};
++use std::path::Path;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::mpsc::{channel, Receiver, Sender};
++use std::sync::Arc;
++use std::time::Duration;
++
++use ok_core::auth;
+ 
+-#[allow(dead_code)]
+ pub enum Event {
+-    /// A code to show (user code, address, the activate address with the code filled in for the QR).
++    /// What the page shows. `code` is empty for Kick (no typed code: the QR / browser carries everything);
++    /// `qr` is the full authorize address, for the QR and for the TV's browser.
+     Code { code: String, uri: String, qr: String },
+     SignedIn { token: String, login: String },
+     Failed(String),
+@@ -14,12 +22,48 @@ pub enum Event {
+ 
+ pub struct SignIn {
+     pub rx: Receiver<Event>,
++    cancel: Arc<AtomicBool>,
++}
++
++impl Drop for SignIn {
++    fn drop(&mut self) {
++        self.cancel.store(true, Ordering::Relaxed);
++    }
+ }
+ 
+ impl SignIn {
+-    pub fn start() -> SignIn {
++    pub fn start(data_dir: &Path) -> SignIn {
+         let (tx, rx) = channel();
+-        let _ = tx.send(Event::Failed("Signing in is not available yet.".into()));
+-        SignIn { rx }
++        let cancel = Arc::new(AtomicBool::new(false));
++        let (dir, flag) = (data_dir.to_path_buf(), cancel.clone());
++        let spawned = std::thread::Builder::new().name("ok-signin".into()).spawn({
++            let tx = tx.clone();
++            move || {
++                if let Err(e) = run(&dir, &tx, &flag) {
++                    crate::log(&format!("sign-in failed: {e:#}"));
++                    if !flag.load(Ordering::Relaxed) {
++                        let _ = tx.send(Event::Failed(format!("{e:#}")));
++                    }
++                }
++            }
++        });
++        if spawned.is_err() {
++            let _ = tx.send(Event::Failed("could not start the sign-in".into()));
++        }
++        SignIn { rx, cancel }
+     }
+ }
++
++fn run(dir: &Path, tx: &Sender<Event>, cancel: &AtomicBool) -> anyhow::Result<()> {
++    let cfg = auth::AppConfig::load(dir)?;
++    let pending = auth::begin(&cfg)?;
++    let _ = tx.send(Event::Code { code: String::new(), uri: "id.kick.com".into(), qr: pending.url.clone() });
++    let code = auth::wait_for_code(&pending, Duration::from_secs(600), &|| cancel.load(Ordering::Relaxed))?;
++    let agent = ok_core::http::agent(concat!("octane-kick/", env!("CARGO_PKG_VERSION")));
++    let tokens = auth::exchange_code(&agent, &cfg, &pending, &code)?;
++    tokens.save(dir)?;
++    // The name is a nicety: a sign-in that works but cannot read its own name is still a sign-in.
++    let login = auth::fetch_user(&agent, &tokens.access_token).map(|u| u.1).unwrap_or_else(|_| "Kick".into());
++    let _ = tx.send(Event::SignedIn { token: tokens.access_token, login });
++    Ok(())
++}
+diff --git a/crates/ok-core/src/auth.rs b/crates/ok-core/src/auth.rs
+index 533e04d..a45a1db 100644
+--- a/crates/ok-core/src/auth.rs
++++ b/crates/ok-core/src/auth.rs
+@@ -21,6 +21,7 @@ use crate::http::Agent;
+ pub const AUTHORIZE_URL: &str = "https://id.kick.com/oauth/authorize";
+ pub const TOKEN_URL: &str = "https://id.kick.com/oauth/token";
+ pub const CHAT_URL: &str = "https://api.kick.com/public/v1/chat";
++pub const USERS_URL: &str = "https://api.kick.com/public/v1/users";
+ pub const SCOPES: &str = "user:read channel:read chat:write";
+ /// Kick limits a chat message to 500 characters.
+ pub const MAX_CHAT_CHARS: usize = 500;
+@@ -349,6 +350,27 @@ pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens>
+     Ok(into_tokens(r, &t.refresh_token))
+ }
+ 
++/// Reads `(user_id, name)` out of the answer of `GET /public/v1/users` (the signed-in user when no id is given).
++pub fn parse_user(json: &str) -> Option<(u64, String)> {
++    let v: serde_json::Value = serde_json::from_str(json).ok()?;
++    let u = v.get("data")?.as_array()?.first()?;
++    let name = u.get("name")?.as_str()?.trim();
++    if name.is_empty() {
++        return None;
++    }
++    Some((u.get("user_id")?.as_u64()?, name.to_string()))
++}
++
++/// The signed-in user's id and name. Needs the `user:read` scope.
++pub fn fetch_user(a: &Agent, access_token: &str) -> anyhow::Result<(u64, String)> {
++    let resp = a
++        .get(USERS_URL)
++        .set("Authorization", &format!("Bearer {access_token}"))
++        .call()
++        .map_err(crate::http::sanitize_error)?;
++    parse_user(&resp.into_string()?).ok_or_else(|| anyhow::anyhow!("unexpected answer from Kick (users)"))
++}
++
+ /// Body of `POST /public/v1/chat` for a message sent as the signed-in user.
+ pub fn chat_body(broadcaster_user_id: u64, content: &str) -> anyhow::Result<String> {
+     let content = content.trim();
+@@ -423,6 +445,14 @@ mod tests {
+         assert_eq!(code_from_user_input("   "), None);
+     }
+ 
++    #[test]
++    fn user_answer_is_parsed() {
++        let ok = r#"{"data":[{"email":"a@b.c","name":"Klyntara","profile_picture":"x","user_id":123}],"message":"OK"}"#;
++        assert_eq!(parse_user(ok), Some((123, "Klyntara".to_string())));
++        assert_eq!(parse_user(r#"{"data":[],"message":"OK"}"#), None);
++        assert_eq!(parse_user("not json"), None);
++    }
++
+     #[test]
+     fn chat_body_is_trimmed_and_capped() {
+         let b: serde_json::Value = serde_json::from_str(&chat_body(42, "  hola  ").unwrap()).unwrap();
+diff --git a/crates/ok-core/src/i18n/es_es.rs b/crates/ok-core/src/i18n/es_es.rs
+index a8fb141..71d6f9f 100644
+--- a/crates/ok-core/src/i18n/es_es.rs
++++ b/crates/ok-core/src/i18n/es_es.rs
+@@ -178,6 +178,7 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("New streams start at {0}p. OK forgets it: they start at Auto.", "Los directos nuevos empiezan a {0}p. OK lo olvida y vuelven a Auto."),
+     ("No favorites yet", "Aún no tienes favoritos"),
+     ("No live channels", "No hay canales en directo"),
++    ("No phone? Press OK to sign in on this TV's browser.", "¿Sin móvil? Pulsa OK para entrar con el navegador del TV."),
+     ("No recent searches", "Sin búsquedas recientes"),
+     ("No results", "Sin resultados"),
+     ("No, cancel", "No, cancelar"),
+@@ -248,6 +249,7 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("Scan the QR code to report this video using the Kick mobile app, or visit the URL in your desktop browser", "Escanea el código QR para denunciar este vídeo desde la app móvil de Kick o visita la dirección en el navegador de tu ordenador"),
+     ("Scan the QR code with a phone on this TV's network. Keep this page open while a single file downloads.", "Escanea el código QR con un móvil en la misma red que esta TV. Deja esta página abierta mientras se descarga un archivo único."),
+     ("Scan the QR code with your phone, or enter the code below:", "Escanea el código QR con tu móvil o introduce este código:"),
++    ("Scan the QR with your phone (same Wi-Fi as the TV).", "Escanea el QR con tu móvil (misma red Wi-Fi que el TV)."),
+     ("Search", "Buscar"),
+     ("Search channels or categories…", "Buscar canales o categorías…"),
+     ("Searching…", "Buscando…"),
+diff --git a/crates/ok-core/src/i18n/fr.rs b/crates/ok-core/src/i18n/fr.rs
+index fa1f6d6..ff0fdd7 100644
+--- a/crates/ok-core/src/i18n/fr.rs
++++ b/crates/ok-core/src/i18n/fr.rs
+@@ -179,6 +179,7 @@ pub const FR: &[(&str, &str)] = &[
+     ("New streams start at {0}p. OK forgets it: they start at Auto.", "Les nouveaux directs démarrent en {0}p. OK l'oublie pour revenir en Auto."),
+     ("No favorites yet", "Aucun favori pour l'instant"),
+     ("No live channels", "Aucune chaîne en direct"),
++    ("No phone? Press OK to sign in on this TV's browser.", "Pas de téléphone ? Appuyez sur OK pour utiliser le navigateur de la TV."),
+     ("No recent searches", "Aucune recherche récente"),
+     ("No results", "Aucun résultat"),
+     ("No, cancel", "Non, annuler"),
+@@ -249,6 +250,7 @@ pub const FR: &[(&str, &str)] = &[
+     ("Scan the QR code to report this video using the Kick mobile app, or visit the URL in your desktop browser", "Scannez le code QR pour signaler cette vidéo dans l'app mobile Kick ou ouvrez l'adresse sur votre navigateur"),
+     ("Scan the QR code with a phone on this TV's network. Keep this page open while a single file downloads.", "Scannez le code QR avec un mobile sur le même réseau que ce téléviseur. Gardez cette page ouverte pendant le téléchargement d'un fichier unique."),
+     ("Scan the QR code with your phone, or enter the code below:", "Scannez le code QR avec votre téléphone ou saisissez le code ci-dessous :"),
++    ("Scan the QR with your phone (same Wi-Fi as the TV).", "Scannez le QR avec votre téléphone (même Wi-Fi que la TV)."),
+     ("Search", "Rechercher"),
+     ("Search channels or categories…", "Rechercher des chaînes ou catégories…"),
+     ("Searching…", "Recherche…"),
+diff --git a/crates/ok-core/src/i18n/ru.rs b/crates/ok-core/src/i18n/ru.rs
+index 9178f9d..96bc8b5 100644
+--- a/crates/ok-core/src/i18n/ru.rs
++++ b/crates/ok-core/src/i18n/ru.rs
+@@ -179,6 +179,7 @@ pub const RU: &[(&str, &str)] = &[
+     ("New streams start at {0}p. OK forgets it: they start at Auto.", "Новые трансляции запускаются в {0}p. OK сбрасывает выбор на Авто."),
+     ("No favorites yet", "В избранном пока пусто"),
+     ("No live channels", "Нет каналов в эфире"),
++    ("No phone? Press OK to sign in on this TV's browser.", "Нет телефона? Нажмите OK и войдите через браузер ТВ."),
+     ("No recent searches", "Нет недавних запросов"),
+     ("No results", "Ничего не найдено"),
+     ("No, cancel", "Нет, отмена"),
+@@ -249,6 +250,7 @@ pub const RU: &[(&str, &str)] = &[
+     ("Scan the QR code to report this video using the Kick mobile app, or visit the URL in your desktop browser", "Отсканируйте QR-код, чтобы пожаловаться на видео в приложении Kick, или откройте адрес в браузере"),
+     ("Scan the QR code with a phone on this TV's network. Keep this page open while a single file downloads.", "Отсканируйте QR-код телефоном в той же сети, что и телевизор. Не закрывайте эту страницу, пока скачивается один файл."),
+     ("Scan the QR code with your phone, or enter the code below:", "Отсканируйте QR-код телефоном или введите код ниже:"),
++    ("Scan the QR with your phone (same Wi-Fi as the TV).", "Отсканируйте QR телефоном (та же сеть Wi-Fi, что и у ТВ)."),
+     ("Search", "Поиск"),
+     ("Search channels or categories…", "Поиск каналов и категорий…"),
+     ("Searching…", "Поиск…"),
