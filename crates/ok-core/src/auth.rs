@@ -1,0 +1,478 @@
+//! Kick sign-in (official OAuth 2.1 with PKCE) and chat sending. Added by Octane for Kick Enchanted.
+//!
+//! Flow: the TV opens a tiny HTTP listener on its LAN address, builds the Kick authorize URL (shown as a QR code,
+//! or opened in the TV's own browser for the remote-only option), and Kick sends the user back to the GitHub Pages
+//! bridge (`docs/callback.html`), which forwards the code to `http://<tv-ip>:<port>/callback`. The code is useless
+//! without the PKCE verifier, which never leaves this process. Every user brings their own Kick developer app
+//! (`kick-app.json`), so no secret is shipped in this open source project.
+
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::http::Agent;
+
+pub const AUTHORIZE_URL: &str = "https://id.kick.com/oauth/authorize";
+pub const TOKEN_URL: &str = "https://id.kick.com/oauth/token";
+pub const CHAT_URL: &str = "https://api.kick.com/public/v1/chat";
+pub const SCOPES: &str = "user:read channel:read chat:write";
+/// Kick limits a chat message to 500 characters.
+pub const MAX_CHAT_CHARS: usize = 500;
+
+/// The user's own Kick developer app (`kick-app.json` in the data dir).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct AppConfig {
+    pub client_id: String,
+    pub client_secret: String,
+    pub redirect_uri: String,
+}
+
+impl AppConfig {
+    pub fn load(dir: &Path) -> anyhow::Result<Self> {
+        let raw = std::fs::read_to_string(dir.join("kick-app.json"))
+            .map_err(|e| anyhow::anyhow!("kick-app.json not found in {}: {e}", dir.display()))?;
+        let cfg: AppConfig = serde_json::from_str(&raw)?;
+        anyhow::ensure!(!cfg.client_id.trim().is_empty(), "client_id is empty");
+        anyhow::ensure!(!cfg.client_secret.trim().is_empty(), "client_secret is empty");
+        anyhow::ensure!(cfg.redirect_uri.starts_with("https://"), "redirect_uri must be https");
+        Ok(cfg)
+    }
+}
+
+/// Saved sign-in (`kick-auth.json`, readable only by its owner).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct Tokens {
+    pub access_token: String,
+    pub refresh_token: String,
+    /// Unix seconds when the access token stops working.
+    pub expires_at: u64,
+    #[serde(default)]
+    pub scope: String,
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+impl Tokens {
+    /// True when the token is missing or about to expire (60 s margin).
+    pub fn needs_refresh(&self) -> bool {
+        self.access_token.is_empty() || now_secs() + 60 >= self.expires_at
+    }
+
+    pub fn load(dir: &Path) -> Option<Self> {
+        let raw = std::fs::read_to_string(dir.join("kick-auth.json")).ok()?;
+        let t: Tokens = serde_json::from_str(&raw).ok()?;
+        if t.refresh_token.is_empty() && t.access_token.is_empty() {
+            None
+        } else {
+            Some(t)
+        }
+    }
+
+    pub fn save(&self, dir: &Path) -> anyhow::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let path = dir.join("kick-auth.json");
+        let tmp = dir.join("kick-auth.json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+        }
+        std::fs::rename(&tmp, &path)?;
+        Ok(())
+    }
+
+    pub fn clear(dir: &Path) {
+        let _ = std::fs::remove_file(dir.join("kick-auth.json"));
+    }
+}
+
+// ---------- small helpers (no extra crates) ----------
+
+fn random_bytes(n: usize) -> anyhow::Result<Vec<u8>> {
+    let mut buf = vec![0u8; n];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut buf)?;
+    Ok(buf)
+}
+
+pub fn pkce_challenge(verifier: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+pub fn pct_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+pub fn pct_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => {
+                if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+                out.push(b'%');
+                i += 1;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The TV's own LAN address, found without sending any packet (a UDP "connect" only picks the route).
+pub fn lan_ip() -> Option<Ipv4Addr> {
+    let s = UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("8.8.8.8:80").ok()?;
+    match s.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => Some(ip),
+        _ => None,
+    }
+}
+
+// ---------- the sign-in itself ----------
+
+/// One sign-in attempt in progress.
+pub struct Pending {
+    pub url: String,
+    pub state: String,
+    verifier: String,
+    pub listener: TcpListener,
+    pub port: u16,
+}
+
+/// Starts a sign-in: opens the local listener and builds the Kick authorize URL.
+pub fn begin(cfg: &AppConfig) -> anyhow::Result<Pending> {
+    let ip = lan_ip().ok_or_else(|| anyhow::anyhow!("the TV has no LAN address (is it on Wi-Fi or Ethernet?)"))?;
+    let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), 0))?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+
+    let verifier = URL_SAFE_NO_PAD.encode(random_bytes(48)?);
+    let nonce = URL_SAFE_NO_PAD.encode(random_bytes(12)?);
+    let state = format!("{nonce}.{}", URL_SAFE_NO_PAD.encode(format!("{ip}:{port}")));
+
+    let url = format!(
+        "{AUTHORIZE_URL}?response_type=code&client_id={}&redirect_uri={}&scope={}&code_challenge={}&code_challenge_method=S256&state={}",
+        pct_encode(&cfg.client_id),
+        pct_encode(&cfg.redirect_uri),
+        pct_encode(SCOPES),
+        pkce_challenge(&verifier),
+        pct_encode(&state),
+    );
+    Ok(Pending { url, state, verifier, listener, port })
+}
+
+/// Reads `GET /callback?code=..&state=..` out of the first line of an HTTP request.
+pub fn parse_callback_request(raw: &str) -> anyhow::Result<(String, String)> {
+    let line = raw.lines().next().unwrap_or("");
+    let mut it = line.split_whitespace();
+    anyhow::ensure!(it.next() == Some("GET"), "not a GET request");
+    let target = it.next().ok_or_else(|| anyhow::anyhow!("empty request"))?;
+    let (path, query) = target.split_once('?').ok_or_else(|| anyhow::anyhow!("no query"))?;
+    anyhow::ensure!(path == "/callback", "unexpected path");
+    let (mut code, mut state) = (None, None);
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            match k {
+                "code" => code = Some(pct_decode(v)),
+                "state" => state = Some(pct_decode(v)),
+                _ => {}
+            }
+        }
+    }
+    match (code, state) {
+        (Some(c), Some(s)) if !c.is_empty() => Ok((c, s)),
+        _ => anyhow::bail!("missing code or state"),
+    }
+}
+
+const OK_PAGE: &str = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>\
+<body style='font-family:sans-serif;background:#0b0e0f;color:#e8eceb;padding:2rem'>\
+<h2 style='color:#53fc18'>Done / Listo</h2><p>You can go back to the TV. / Ya puedes volver al TV.</p></body>";
+
+fn respond(stream: &mut std::net::TcpStream, status: &str, body: &str) {
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+}
+
+/// Waits (polling, so a UI thread can cancel through `cancel`) for the bridge page to deliver the code.
+pub fn wait_for_code(p: &Pending, timeout: Duration, cancel: &dyn Fn() -> bool) -> anyhow::Result<String> {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if cancel() {
+            anyhow::bail!("cancelled");
+        }
+        match p.listener.accept() {
+            Ok((mut stream, _)) => {
+                let _ = stream.set_nonblocking(false);
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let raw = String::from_utf8_lossy(&buf[..n]).into_owned();
+                match parse_callback_request(&raw) {
+                    Ok((code, state)) if state == p.state => {
+                        respond(&mut stream, "200 OK", OK_PAGE);
+                        return Ok(code);
+                    }
+                    Ok(_) => respond(&mut stream, "400 Bad Request", "state mismatch"),
+                    Err(_) => respond(&mut stream, "404 Not Found", "not found"),
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(150)),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    anyhow::bail!("timed out waiting for the sign-in")
+}
+
+/// For the remote-only fallback: accepts the bare code, or the whole callback URL pasted/typed by the user.
+pub fn code_from_user_input(input: &str) -> Option<String> {
+    let t = input.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if let Some((_, q)) = t.split_once('?') {
+        for pair in q.split('&') {
+            if let Some(("code", v)) = pair.split_once('=') {
+                return Some(pct_decode(v));
+            }
+        }
+        return None;
+    }
+    Some(t.to_string())
+}
+
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    #[serde(default)]
+    refresh_token: String,
+    #[serde(default)]
+    expires_in: u64,
+    #[serde(default)]
+    scope: String,
+}
+
+fn into_tokens(r: TokenResponse, previous_refresh: &str) -> Tokens {
+    Tokens {
+        access_token: r.access_token,
+        refresh_token: if r.refresh_token.is_empty() { previous_refresh.to_string() } else { r.refresh_token },
+        expires_at: now_secs() + r.expires_in.max(60),
+        scope: r.scope,
+    }
+}
+
+fn post_token(a: &Agent, form: &[(&str, &str)]) -> anyhow::Result<TokenResponse> {
+    let resp = a.post(TOKEN_URL).send_form(form).map_err(crate::http::sanitize_error)?;
+    Ok(serde_json::from_str(&resp.into_string()?)?)
+}
+
+/// Trades the authorization code for tokens.
+pub fn exchange_code(a: &Agent, cfg: &AppConfig, p: &Pending, code: &str) -> anyhow::Result<Tokens> {
+    let r = post_token(
+        a,
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", &cfg.client_id),
+            ("client_secret", &cfg.client_secret),
+            ("redirect_uri", &cfg.redirect_uri),
+            ("code_verifier", &p.verifier),
+            ("code", code),
+        ],
+    )?;
+    Ok(into_tokens(r, ""))
+}
+
+/// Same trade, for the remote-only fallback where the verifier was kept by the caller.
+pub fn exchange_code_with_verifier(a: &Agent, cfg: &AppConfig, verifier: &str, code: &str) -> anyhow::Result<Tokens> {
+    let r = post_token(
+        a,
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", &cfg.client_id),
+            ("client_secret", &cfg.client_secret),
+            ("redirect_uri", &cfg.redirect_uri),
+            ("code_verifier", verifier),
+            ("code", code),
+        ],
+    )?;
+    Ok(into_tokens(r, ""))
+}
+
+impl Pending {
+    pub fn verifier(&self) -> &str {
+        &self.verifier
+    }
+}
+
+pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens> {
+    anyhow::ensure!(!t.refresh_token.is_empty(), "no refresh token");
+    let r = post_token(
+        a,
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", &cfg.client_id),
+            ("client_secret", &cfg.client_secret),
+            ("refresh_token", &t.refresh_token),
+        ],
+    )?;
+    Ok(into_tokens(r, &t.refresh_token))
+}
+
+/// Body of `POST /public/v1/chat` for a message sent as the signed-in user.
+pub fn chat_body(broadcaster_user_id: u64, content: &str) -> anyhow::Result<String> {
+    let content = content.trim();
+    anyhow::ensure!(!content.is_empty(), "empty message");
+    let content: String = content.chars().take(MAX_CHAT_CHARS).collect();
+    Ok(serde_json::json!({
+        "broadcaster_user_id": broadcaster_user_id,
+        "content": content,
+        "type": "user",
+    })
+    .to_string())
+}
+
+/// Sends a chat message as the signed-in user. Needs the `chat:write` scope.
+pub fn send_chat(a: &Agent, access_token: &str, broadcaster_user_id: u64, content: &str) -> anyhow::Result<()> {
+    let body = chat_body(broadcaster_user_id, content)?;
+    match a
+        .post(CHAT_URL)
+        .set("Authorization", &format!("Bearer {access_token}"))
+        .set("Content-Type", "application/json")
+        .send_string(&body)
+    {
+        Ok(_) => Ok(()),
+        Err(ureq::Error::Status(401, _)) => anyhow::bail!("sign-in expired"),
+        Err(ureq::Error::Status(403, _)) => anyhow::bail!("not allowed to chat here (missing chat:write, or chat restrictions)"),
+        Err(ureq::Error::Status(429, _)) => anyhow::bail!("too fast, wait a moment"),
+        Err(e) => Err(crate::http::sanitize_error(e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pkce_matches_rfc7636_example() {
+        // RFC 7636, appendix B.
+        assert_eq!(
+            pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+
+    #[test]
+    fn percent_round_trip() {
+        let s = "user:read channel:read chat:write?&=/ü";
+        assert_eq!(pct_decode(&pct_encode(s)), s);
+        assert_eq!(pct_encode("a b"), "a%20b");
+        assert_eq!(pct_decode("a+b%2Fc"), "a b/c");
+        assert_eq!(pct_decode("100%"), "100%");
+    }
+
+    #[test]
+    fn callback_request_is_parsed() {
+        let raw = "GET /callback?code=abc%2Fdef&state=n0nce.MTkyLjE2OC4xLjU6ODA4MA HTTP/1.1\r\nHost: x\r\n\r\n";
+        let (c, s) = parse_callback_request(raw).unwrap();
+        assert_eq!(c, "abc/def");
+        assert_eq!(s, "n0nce.MTkyLjE2OC4xLjU6ODA4MA");
+        assert!(parse_callback_request("GET /other?code=1&state=2 HTTP/1.1").is_err());
+        assert!(parse_callback_request("POST /callback?code=1&state=2 HTTP/1.1").is_err());
+        assert!(parse_callback_request("GET /callback?state=2 HTTP/1.1").is_err());
+    }
+
+    #[test]
+    fn user_input_accepts_code_or_url() {
+        assert_eq!(code_from_user_input("  abc123 ").as_deref(), Some("abc123"));
+        assert_eq!(
+            code_from_user_input("https://x.github.io/callback.html?code=zz%2B1&state=q").as_deref(),
+            Some("zz+1")
+        );
+        assert_eq!(code_from_user_input("https://x/callback.html?state=q"), None);
+        assert_eq!(code_from_user_input("   "), None);
+    }
+
+    #[test]
+    fn chat_body_is_trimmed_and_capped() {
+        let b: serde_json::Value = serde_json::from_str(&chat_body(42, "  hola  ").unwrap()).unwrap();
+        assert_eq!(b["broadcaster_user_id"], 42);
+        assert_eq!(b["content"], "hola");
+        assert_eq!(b["type"], "user");
+        let long = "x".repeat(900);
+        let b: serde_json::Value = serde_json::from_str(&chat_body(1, &long).unwrap()).unwrap();
+        assert_eq!(b["content"].as_str().unwrap().chars().count(), MAX_CHAT_CHARS);
+        assert!(chat_body(1, "   ").is_err());
+    }
+
+    #[test]
+    fn tokens_refresh_logic_and_file_round_trip() {
+        let dir = std::env::temp_dir().join(format!("ok-auth-test-{}", std::process::id()));
+        let fresh = Tokens { access_token: "a".into(), refresh_token: "r".into(), expires_at: now_secs() + 3600, scope: String::new() };
+        let stale = Tokens { expires_at: now_secs() + 10, ..fresh.clone() };
+        assert!(!fresh.needs_refresh());
+        assert!(stale.needs_refresh());
+        fresh.save(&dir).unwrap();
+        let back = Tokens::load(&dir).unwrap();
+        assert_eq!(back.refresh_token, "r");
+        Tokens::clear(&dir);
+        assert!(Tokens::load(&dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn full_local_round_trip_through_the_listener() {
+        let cfg = AppConfig {
+            client_id: "id".into(),
+            client_secret: "secret".into(),
+            redirect_uri: "https://example.github.io/callback.html".into(),
+        };
+        let p = begin(&cfg).unwrap();
+        assert!(p.url.starts_with(AUTHORIZE_URL));
+        assert!(p.url.contains("code_challenge_method=S256"));
+        assert!(!p.url.contains("secret"));
+        // Same machine: send the request the bridge page would send.
+        let state = p.state.clone();
+        let addr = p.listener.local_addr().unwrap();
+        let h = std::thread::spawn(move || {
+            let mut s = std::net::TcpStream::connect(addr).unwrap();
+            write!(s, "GET /callback?code=THECODE&state={} HTTP/1.1\r\nHost: tv\r\n\r\n", pct_encode(&state)).unwrap();
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            out
+        });
+        let code = wait_for_code(&p, Duration::from_secs(5), &|| false).unwrap();
+        assert_eq!(code, "THECODE");
+        assert!(h.join().unwrap().starts_with("HTTP/1.1 200"));
+    }
+}
