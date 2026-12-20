@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Octane for Kick Enchanted - Sign in</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0b0e0f; color: #e8eceb; margin: 0; padding: 2rem 1.25rem; max-width: 34rem; margin-inline: auto; line-height: 1.5; }
+  h1 { font-size: 1.3rem; color: #53fc18; }
+  code { background: #1a2022; padding: 0.15rem 0.4rem; border-radius: 4px; word-break: break-all; }
+  .box { background: #141a1c; border-radius: 10px; padding: 1rem 1.1rem; margin-top: 1rem; }
+  a.btn { display: inline-block; background: #53fc18; color: #0b0e0f; padding: 0.7rem 1.1rem; border-radius: 8px; text-decoration: none; font-weight: 600; margin-top: 0.75rem; }
+</style>
+</head>
+<body>
+<h1>Octane for Kick Enchanted</h1>
+<div id="msg" class="box">Working...</div>
+<script>
+(function () {
+  var msg = document.getElementById("msg");
+  var q = new URLSearchParams(location.search);
+  var code = q.get("code");
+  var state = q.get("state") || "";
+  var err = q.get("error");
+
+  function show(html) { msg.innerHTML = html; }
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+  if (err) {
+    show("Kick returned an error: <code>" + esc(err) + "</code><br>Go back to the TV and try again.");
+    return;
+  }
+  if (!code || !state) {
+    show("Nothing to do here. Start the sign-in from the app on your TV.<br>Aqui no hay nada que hacer: inicia el login desde la app en tu TV.");
+    return;
+  }
+
+  // state = nonce + "." + base64url("IP:PORT") of the TV on the local network
+  var parts = state.split(".");
+  var target = null;
+  try {
+    var b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    target = atob(b64);
+  } catch (e) {}
+
+  var m = target && target.match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d{4,5})$/);
+  var ok = false;
+  if (m) {
+    var ip = m[1], port = parseInt(m[2], 10);
+    var priv = /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(ip);
+    ok = priv && port >= 1024 && port <= 65535;
+  }
+
+  if (!ok) {
+    show("The TV address in this link is not valid. Start the sign-in again from the TV.");
+    return;
+  }
+
+  var url = "http://" + target + "/callback?code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(state);
+  show("Sending the sign-in to your TV...<br>Enviando el inicio de sesion a tu TV...<br><a class=\"btn\" href=\"" + url + "\">Tap here if nothing happens</a><br><small>Your phone and TV must be on the same Wi-Fi network.</small>");
+  setTimeout(function () { location.replace(url); }, 400);
+})();
+</script>
+</body>
+</html>

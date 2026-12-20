@@ -196,3 +196,18 @@ Credits and references:
 - [Stremio Origin](https://github.com/stremio-origin/webos) — visual style and native GLES2 UI renderer reference (GPL-3.0)
 - [Twemoji](https://github.com/jdecked/twemoji) — emoji graphics shown in chat (CC-BY 4.0)
 - [Inter](https://github.com/rsms/inter) — bundled UI font (SIL Open Font License 1.1, [crates/ok-app/pkg/LICENSE-Inter.txt](crates/ok-app/pkg/LICENSE-Inter.txt))
+
+## Signing in to Kick (in development)
+
+Signing in uses Kick's official OAuth, and every user creates their own Kick developer app, so no secret is shared
+in this open source project. Before you start:
+
+1. Turn on **two-factor authentication with an authenticator app** in your Kick account (Kick requires it to create
+   a developer app).
+2. Create your app at <https://kick.com/settings/developer> with the redirect URL
+   `https://klyntara-studio.github.io/octane-kick-enchanted/callback.html` and the scopes: read user information,
+   read channel information and write to chat feed.
+3. Keep your Client ID and Client Secret private. They are stored only on your TV.
+
+The TV shows a QR code; scan it with your phone (on the same Wi-Fi network as the TV), accept the permissions on
+Kick, and the TV finishes the sign-in by itself.
