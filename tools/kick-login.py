@@ -82,10 +82,16 @@ def build_files(tokens, login):
     return {"kick-auth.json": auth, "token.json": {"token": tokens["access_token"], "login": login}}
 
 
-def install_on_tv(ssh_cmd, data_dir, files):
+def install_on_tv(ssh_cmd, data_dir, files, owner=None):
+    """Copies the files into the app's data folder on the TV, owned by the user the app runs as (so it can read AND
+    renew them). That user is read from a file the app already owns there (kick-app.json, prefs.json...), or --owner."""
+    pick = owner or ""
     for name, content in files.items():
-        remote = (f'D={shlex.quote(data_dir)}; mkdir -p "$D" && O=$(ls -ld "$D" | awk \'{{print $3":"$4}}\') && '
-                  f'cat > "$D/{name}.new" && chown "$O" "$D/{name}.new" && chmod 600 "$D/{name}.new" && mv -f "$D/{name}.new" "$D/{name}"')
+        remote = (f'D={shlex.quote(data_dir)}; mkdir -p "$D" && O={shlex.quote(pick)}; '
+                  'if [ -z "$O" ]; then for f in kick-app.json prefs.json history.json; do '
+                  '[ -f "$D/$f" ] && O=$(ls -ln "$D/$f" | awk \'{print $3":"$4}\') && break; done; fi; '
+                  '[ -n "$O" ] || O=$(ls -ldn "$D" | awk \'{print $3":"$4}\'); '
+                  f'cat > "$D/{name}.new" && chown "$O" "$D" "$D/{name}.new" && chmod 600 "$D/{name}.new" && mv -f "$D/{name}.new" "$D/{name}"')
         r = subprocess.run(shlex.split(ssh_cmd, posix=True) + [remote], input=json.dumps(content).encode(), capture_output=True)
         if r.returncode != 0:
             sys.exit(f"Could not copy {name} to the TV: {r.stderr.decode(errors='replace').strip()}")
@@ -98,6 +104,7 @@ def main():
     ap.add_argument("--ssh", default=DEFAULT_SSH, help="how to reach the TV (default: %(default)s)")
     ap.add_argument("--app-id", default=APP_ID, help="use ...enchanted.experimental for the experimental edition")
     ap.add_argument("--data-dir", help="the app's data folder on the TV (default: from --app-id)")
+    ap.add_argument("--owner", help="UID:GID the app runs as on the TV (default: the owner of its kick-app.json)")
     ap.add_argument("--out", help="only write the files into this folder instead of copying them to the TV")
     ap.add_argument("--no-browser", action="store_true", help="print the address, do not open a browser")
     a = ap.parse_args()
@@ -147,7 +154,7 @@ def main():
         print(f"Signed in as {login}. Files written in {a.out}")
         return
     data_dir = a.data_dir or f"/media/developer/apps/usr/palm/applications/{a.app_id}/data"
-    install_on_tv(a.ssh, data_dir, files)
+    install_on_tv(a.ssh, data_dir, files, a.owner)
     print(f"Signed in as {login}. Installed on the TV: close Octane and open it again.")
 
 
