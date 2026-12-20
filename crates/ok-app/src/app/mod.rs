@@ -1144,6 +1144,11 @@ impl App {
         }
     }
 
+    /// Whether a chat line is being written (the TV's keyboard is up).
+    pub fn composing(&self) -> bool {
+        self.compose.is_some()
+    }
+
     /// Text from the TV's keyboard (into the chat line being written).
     pub fn text(&mut self, s: &str) {
         if let Some((text, _)) = self.compose.as_mut() {

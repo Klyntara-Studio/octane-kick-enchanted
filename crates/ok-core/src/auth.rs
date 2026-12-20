@@ -419,7 +419,7 @@ pub fn send_chat(a: &Agent, access_token: &str, broadcaster_user_id: u64, conten
     {
         Ok(_) => Ok(()),
         Err(ureq::Error::Status(401, _)) => anyhow::bail!("sign-in expired"),
-        Err(ureq::Error::Status(403, _)) => anyhow::bail!("not allowed to chat here (missing chat:write, or chat restrictions)"),
+        Err(ureq::Error::Status(403, _)) => anyhow::bail!("not allowed to chat here (the channel may limit chat to followers or subscribers, or chat:write is missing)"),
         Err(ureq::Error::Status(429, _)) => anyhow::bail!("too fast, wait a moment"),
         Err(e) => Err(crate::http::sanitize_error(e)),
     }

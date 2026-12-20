@@ -358,6 +358,10 @@ fn run() -> anyhow::Result<()> {
     while !app.quit {
         let mut ev = SdlEvent([0; 56]);
         while unsafe { SDL_PollEvent(&mut ev) } != 0 {
+            // While a chat line is being written, log what the TV's keyboard sends (type + the first bytes).
+            if app.composing() && matches!(ev.kind(), 0x300..=0x30f) {
+                log(&format!("keyboard event {:#x}: {:02x?}", ev.kind(), &ev.0[..32]));
+            }
             match ev.kind() {
                 SDL_QUIT => app.quit = true,
                 SDL_KEYDOWN => {
