@@ -9,6 +9,16 @@ export PATH="$HOME/.cargo/bin:$PATH"
 # user folder has accents: mingw/rust dislike non-ASCII paths).
 [ -f tools/local.env ] && . ./tools/local.env
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+# Linux/macOS: use the .sh twins of the Windows .cmd compiler shims set in .cargo/config.toml.
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) ;;
+    *)
+        chmod +x tools/zig-cc-armv7.sh tools/zig-ar.sh
+        export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABI_LINKER="$PWD/tools/zig-cc-armv7.sh"
+        export CC_armv7_unknown_linux_gnueabi="$PWD/tools/zig-cc-armv7.sh"
+        export AR_armv7_unknown_linux_gnueabi="$PWD/tools/zig-ar.sh"
+        ;;
+esac
 # Optional cargo features for test builds, e.g. OK_FEATURES=ok-app/test-hooks or ok-app/test-hooks,ok-app/say-hook (never for a release).
 ED="${OK_EDITION:-stable}"   # stable | experimental (OK_EDITION=experimental sh tools/build-tv.sh)
 FEATS="$OK_FEATURES"
