@@ -9,7 +9,7 @@ use super::*;
 use crate::luna::Luna;
 use ok_core::update::{self as upd, Release, State};
 
-const APP_ID: &str = "io.github.klyntara.octane.kick.enchanted";
+const APP_ID: &str = crate::APP_ID;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// This version's notes, from the CHANGELOG built in.
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
@@ -63,7 +63,7 @@ impl App {
         let due = upd::notes_due(loaded.as_ref(), had_data, VERSION, &notes);
         self.upd.state = loaded.unwrap_or_default();
         if self.upd.manifest_url.is_empty() {
-            self.upd.manifest_url = upd::MANIFEST_URL.into();
+            self.upd.manifest_url = if cfg!(feature = "experimental") { upd::MANIFEST_URL_EXPERIMENTAL } else { upd::MANIFEST_URL }.into();
         }
         if self.upd.state.last_seen.as_deref() != Some(VERSION) {
             if due && !opens_something {

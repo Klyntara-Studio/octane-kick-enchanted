@@ -23,8 +23,18 @@ use std::io::Write;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const APP_ID: &str = "io.github.klyntara.octane.kick.enchanted";
+#[cfg(not(feature = "experimental"))]
+pub(crate) const APP_ID: &str = "io.github.klyntara.octane.kick.enchanted";
+#[cfg(feature = "experimental")]
+pub(crate) const APP_ID: &str = "io.github.klyntara.octane.kick.enchanted.experimental";
+#[cfg(not(feature = "experimental"))]
 const DIR: &str = "/tmp/octane-kick-enchanted";
+#[cfg(feature = "experimental")]
+const DIR: &str = "/tmp/octane-kick-enchanted-experimental";
+#[cfg(not(feature = "experimental"))]
+const LOG_PATH_C: &core::ffi::CStr = c"/tmp/octane-kick-enchanted/app.log";
+#[cfg(feature = "experimental")]
+const LOG_PATH_C: &core::ffi::CStr = c"/tmp/octane-kick-enchanted-experimental/app.log";
 const LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 static LOG: Mutex<Option<(std::fs::File, u64)>> = Mutex::new(None);
@@ -89,7 +99,7 @@ mod fatal {
         line[13] = b'0' + (sig / 10 % 10) as u8;
         line[14] = b'0' + (sig % 10) as u8;
         unsafe {
-            let fd = open(c"/tmp/octane-kick-enchanted/app.log".as_ptr().cast(), O_WRONLY_APPEND);
+            let fd = open(super::LOG_PATH_C.as_ptr().cast(), O_WRONLY_APPEND);
             if fd >= 0 {
                 write(fd, line.as_ptr().cast(), line.len());
                 close(fd);

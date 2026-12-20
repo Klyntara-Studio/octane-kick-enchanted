@@ -428,7 +428,7 @@ impl Catalog {
                         Ask::Update(url) => {
                             let (agent, tx) = (releases.clone(), msg_tx.clone());
                             let _ = std::thread::Builder::new().name("ot-update".into()).spawn(move || {
-                                let r = ok_core::update::fetch_latest(&agent, &url, "io.github.klyntara.octane.kick.enchanted", cfg!(feature = "test-hooks"));
+                                let r = ok_core::update::fetch_latest(&agent, &url, crate::APP_ID, cfg!(feature = "test-hooks"));
                                 let _ = tx.send(Msg::Update(r.map_err(|e| format!("{e:#}"))));
                             });
                             continue;

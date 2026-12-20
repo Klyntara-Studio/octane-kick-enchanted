@@ -10,7 +10,10 @@ export PATH="$HOME/.cargo/bin:$PATH"
 [ -f tools/local.env ] && . ./tools/local.env
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 # Optional cargo features for test builds, e.g. OK_FEATURES=ok-app/test-hooks or ok-app/test-hooks,ok-app/say-hook (never for a release).
-F="${OK_FEATURES:+--features $OK_FEATURES}"
+ED="${OK_EDITION:-stable}"   # stable | experimental (OK_EDITION=experimental sh tools/build-tv.sh)
+FEATS="$OK_FEATURES"
+[ "$ED" = "experimental" ] && FEATS="${FEATS:+$FEATS,}ok-app/experimental"
+F="${FEATS:+--features $FEATS}"
 # Fail on a build error (never package the previous binary).
 cargo build -q --release -p ok-app -p okctl $F --target armv7-unknown-linux-gnueabi 2>&1 | grep -v -E "soft-float|neon|not stably supported|previously accepted|issue #162235|^\s*\|?\s*$|= note" || true
 cargo build -q --release -p ok-app -p okctl $F --target armv7-unknown-linux-gnueabi 2>/dev/null
@@ -20,7 +23,7 @@ BIN=$(python -c "import json; print(json.load(open('crates/ok-app/pkg/appinfo.js
 mkdir -p out
 python -m ziglang objcopy --strip-all "$B/$BIN" out/$BIN-arm
 python -m ziglang objcopy --strip-all "$B/okctl" out/okctl-arm
-python tools/mkipk.py out/$BIN-arm out/ipk
+python tools/mkipk.py --edition "$ED" out/$BIN-arm out/ipk
 
 if [ "${OK_DEBUG_IPK:-0}" = "1" ] && [ -z "$OK_FEATURES" ]; then
     cargo build -q --release -p ok-app --features ok-app/debug-log --target armv7-unknown-linux-gnueabi 2>&1 | grep -v -E "soft-float|neon|not stably supported|previously accepted|issue #162235|^\s*\|?\s*$|= note" || true

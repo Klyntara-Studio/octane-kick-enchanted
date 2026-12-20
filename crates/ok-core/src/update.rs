@@ -13,6 +13,10 @@ use std::path::Path;
 pub const MANIFEST_URL: &str =
     "https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/latest/download/io.github.klyntara.octane.kick.enchanted.manifest.json";
 
+/// Same release, experimental edition: its own manifest and package id.
+pub const MANIFEST_URL_EXPERIMENTAL: &str =
+    "https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/latest/download/io.github.klyntara.octane.kick.enchanted.experimental.manifest.json";
+
 /// Where the app keeps [`State`] (`data/update.json`).
 pub const STATE_FILE: &str = "update.json";
 

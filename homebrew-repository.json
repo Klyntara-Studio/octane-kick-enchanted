@@ -7,6 +7,14 @@
       "manifestUrl": "https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/latest/download/io.github.klyntara.octane.kick.enchanted.manifest.json",
       "fullDescriptionUrl": "docs/homebrew-description.html",
       "shortDescription": "Native Kick client for LG webOS TVs"
+    },
+    {
+      "id": "io.github.klyntara.octane.kick.enchanted.experimental",
+      "title": "Octane for Kick Enchanted Experimental",
+      "iconUri": "https://raw.githubusercontent.com/Klyntara-Studio/octane-kick-enchanted/main/crates/ok-app/pkg/largeIcon.png",
+      "manifestUrl": "https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/latest/download/io.github.klyntara.octane.kick.enchanted.experimental.manifest.json",
+      "fullDescriptionUrl": "docs/homebrew-description.html",
+      "shortDescription": "Experimental edition: unofficial Kick features that may break"
     }
   ]
 }

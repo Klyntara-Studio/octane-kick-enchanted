@@ -13,6 +13,8 @@ name = "octane-kick"
 path = "src/main.rs"
 
 [features]
+# Experimental edition: its own app id, data folder and update channel, so it installs next to the stable app.
+experimental = []
 # Test hook: the {"say":"<line>"} launch parameter posts a chat line with the signed-in account.
 say-hook = []
 # Test hooks: scripted remote keys (keys/key_ms), proxy fault injection (fake_break/fake_stuck/fake_error/allow_repeats),

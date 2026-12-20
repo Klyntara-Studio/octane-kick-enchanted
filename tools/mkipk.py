@@ -82,6 +82,8 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--suffix", default="", help="Optional filename/description suffix (e.g. debug)")
     ap.add_argument("--no-manifest", action="store_true", help="Do not write <id>.manifest.json")
+    ap.add_argument("--edition", choices=["stable", "experimental"], default="stable",
+                    help="experimental ships under its own app id and title, so it installs next to the stable app")
     args = ap.parse_args()
     binary, outdir = args.binary, Path(args.outdir)
     need = dt_needed(binary)
@@ -90,13 +92,16 @@ def main():
     if sorted(need) != sorted(want):
         sys.exit(f"DT_NEEDED differs from ci/expected-dt-needed.txt: {sorted(set(need) ^ set(want))}")
     info = json.loads((PKG / "appinfo.json").read_text())
+    if args.edition == "experimental":
+        info["id"] += ".experimental"
+        info["title"] += " Experimental"
     app_id, ver = info["id"], info["version"]
     # Settings shows the Cargo version and webOS the appinfo one: they must agree.
     cargo_ver = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(), re.M).group(1)
     if ver != cargo_ver:
         sys.exit(f"appinfo.json version {ver} differs from Cargo.toml workspace version {cargo_ver}")
     base = f"usr/palm/applications/{app_id}/"
-    files = [(base + "appinfo.json", (PKG / "appinfo.json").read_bytes(), 0o644),
+    files = [(base + "appinfo.json", (json.dumps(info, indent=2) + "\n").encode(), 0o644),
              (base + info["main"], Path(binary).read_bytes(), 0o755)]
     for f in sorted(PKG.iterdir()):
         if f.name != "appinfo.json" and f.is_file():
