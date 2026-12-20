@@ -6,7 +6,10 @@
 //! download server (`dlserve`, planned for 0.2) are gone: Kick's HLS plays as-is on the TV. Twitch's GQL client
 //! (`twitch`, `config`) is gone too: the data comes from Kick's web API ([`kick`]), which `browse`, `vod`, `vodplay`,
 //! `favorites` and `history` adapt to the shapes the screens draw.
+//!
+//! Octane for Kick Enchanted adds [`auth`]: Kick's official OAuth sign-in (PKCE) and chat sending.
 
+pub mod auth;
 pub mod browse;
 pub mod centrifugo;
 pub mod chatlayout;
