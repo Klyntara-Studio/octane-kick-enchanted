@@ -350,6 +350,30 @@ pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens>
     Ok(into_tokens(r, &t.refresh_token))
 }
 
+/// The saved sign-in, renewed first when it is about to expire (and saved again), so a caller just uses it.
+pub fn fresh_tokens(a: &Agent, cfg: &AppConfig, dir: &Path) -> anyhow::Result<Tokens> {
+    let t = Tokens::load(dir).ok_or_else(|| anyhow::anyhow!("not signed in"))?;
+    if !t.needs_refresh() {
+        return Ok(t);
+    }
+    let renewed = refresh(a, cfg, &t)?;
+    renewed.save(dir)?;
+    Ok(renewed)
+}
+
+/// Sends a chat line as the signed-in user, renewing the token when Kick says it expired.
+pub fn say(a: &Agent, cfg: &AppConfig, dir: &Path, broadcaster_user_id: u64, text: &str) -> anyhow::Result<()> {
+    let t = fresh_tokens(a, cfg, dir)?;
+    match send_chat(a, &t.access_token, broadcaster_user_id, text) {
+        Err(e) if e.to_string().contains("expired") => {
+            let renewed = refresh(a, cfg, &t)?;
+            renewed.save(dir)?;
+            send_chat(a, &renewed.access_token, broadcaster_user_id, text)
+        }
+        r => r,
+    }
+}
+
 /// Reads `(user_id, name)` out of the answer of `GET /public/v1/users` (the signed-in user when no id is given).
 pub fn parse_user(json: &str) -> Option<(u64, String)> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;

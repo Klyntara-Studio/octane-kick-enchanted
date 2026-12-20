@@ -241,14 +241,44 @@ fn with_emoji(t: &str, out: &mut Vec<Part>) {
 
 impl ChatPanel {
     /// `account`: (the viewer's login, token) to post as them; Kick's chat is read only for now (sign-in pending).
-    pub fn start(login: &str, account: Option<(String, String)>, notices: bool) -> ChatPanel {
+    pub fn start(login: &str, account: Option<(String, String)>, notices: bool, data_dir: &std::path::Path) -> ChatPanel {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
-        let (out, _out_rx) = channel::<String>();
+        let (out, out_rx) = channel::<String>();
         let (st, slug) = (stop.clone(), login.to_string());
-        let _ = (account, notices);
+        let _ = notices;
         let _ = tx.send(Up::Line(Line::system(tr(WELCOME))));
-        let _ = tx.send(Up::CanSend(false));
+        // Writing needs a signed-in account, this TV's Kick app (kick-app.json) and the saved tokens.
+        let cfg = account.and_then(|_| ok_core::auth::AppConfig::load(data_dir).ok()).filter(|_| ok_core::auth::Tokens::load(data_dir).is_some());
+        let _ = tx.send(Up::CanSend(cfg.is_some()));
+        if let Some(cfg) = cfg {
+            let (dir, say_tx, say_slug) = (data_dir.to_path_buf(), tx.clone(), login.to_string());
+            let _ = std::thread::Builder::new().name("ok-chat-say".into()).spawn(move || {
+                let agent = ok_core::http::agent(concat!("octane-kick/", env!("CARGO_PKG_VERSION")));
+                let mut broadcaster: Option<u64> = None;
+                // Ends when the panel is dropped (its sender goes away).
+                while let Ok(text) = out_rx.recv() {
+                    let result = (|| -> anyhow::Result<()> {
+                        let id = match broadcaster {
+                            Some(id) => id,
+                            None => {
+                                let ch = ok_core::kick::channel(&agent, &say_slug)?.ok_or_else(|| anyhow::anyhow!("no such channel"))?;
+                                broadcaster = Some(ch.user_id);
+                                ch.user_id
+                            }
+                        };
+                        ok_core::auth::say(&agent, &cfg, &dir, id, &text)
+                    })();
+                    match result {
+                        Ok(()) => crate::log("chat: line sent"),
+                        Err(e) => {
+                            crate::log(&format!("chat: could not send: {e:#}"));
+                            let _ = say_tx.send(Up::Line(Line::system(&format!("Could not send: {e:#}"))));
+                        }
+                    }
+                }
+            });
+        }
         if let Err(e) = std::thread::Builder::new()
             .name("ok-chat".into())
             .spawn(move || {

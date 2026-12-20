@@ -9,7 +9,7 @@ impl App {
     pub(super) fn ov_buttons(&self) -> Vec<OvBtn> {
         let Some(c) = self.playing.as_ref() else { return Vec::new() };
         let mut v = Vec::new();
-        let follow = self.account.is_some() && self.pl_follow.as_ref().is_some_and(|(l, _)| l.eq_ignore_ascii_case(&self.play_login()));
+        let follow = cfg!(feature = "experimental") && self.account.is_some() && self.pl_follow.as_ref().is_some_and(|(l, _)| l.eq_ignore_ascii_case(&self.play_login()));
         if c.kind == Kind::Clip {
             // bolli LINKS.clip: Watch Full Video (when the clip has its broadcast), the options, Follow.
             if self.clip_video.is_some() {
@@ -70,7 +70,7 @@ impl App {
                     unsafe { crate::ffi::SDL_StartTextInput() };
                 }
                 Some(false) if self.account.is_some() => self.toast(tr("Sign out and in again on this TV to chat from it")),
-                Some(false) => self.toast(tr("Sign in to chat")),
+                Some(false) => self.begin_signin(player),
                 None => self.toast(tr("Joining the chat…")),
             },
             OvBtn::Quality => {

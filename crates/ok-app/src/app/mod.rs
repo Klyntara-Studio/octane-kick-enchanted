@@ -163,6 +163,7 @@ enum Screen {
 /// Settings' rows (bolli account/settings.ts, the ones this app has: docs/SETTINGS.md).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Set {
+    Account,
     StartPage,
     Accent,
     Language,
@@ -180,7 +181,8 @@ enum Set {
     Updates,
     Version,
 }
-const SETTINGS: [Set; 16] = [
+const SETTINGS: [Set; 17] = [
+    Set::Account,
     Set::StartPage,
     Set::Accent,
     Set::Language,
@@ -1071,7 +1073,7 @@ impl App {
             .iter()
             .copied()
             .filter(|m| *m != "History" || self.prefs.history_mode == HistoryMode::Page)
-            .filter(|m| *m != "Following" || self.account.is_some())
+            .filter(|m| *m != "Following" || (self.account.is_some() && cfg!(feature = "experimental")))
             .collect()
     }
 
@@ -1138,17 +1140,7 @@ impl App {
                 self.screen = Screen::Player;
                 self.start_overlay();
             }
-            Act::SignIn => {
-                self.close_pip(player, None);
-                player.stop();
-                self.playing = None;
-                self.gating = Gating::Open;
-                self.screen = Screen::SignIn;
-                self.sign_code = None;
-                self.sign_error = None;
-                self.sign_url = None;
-                self.signin = Some(signin::SignIn::start(&self.data_dir));
-            }
+            Act::SignIn => self.begin_signin(player),
         }
     }
 

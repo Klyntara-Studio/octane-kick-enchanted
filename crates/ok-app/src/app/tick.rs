@@ -145,7 +145,7 @@ impl App {
         match live_login.filter(|_| self.chat_on) {
             Some(login) => {
                 if self.chat.as_ref().is_none_or(|c| c.channel != login) {
-                    self.chat = Some(ChatPanel::start(&login, account, self.prefs.extra_notices));
+                    self.chat = Some(ChatPanel::start(&login, account, self.prefs.extra_notices, &self.data_dir));
                 }
                 if let Some(c) = self.chat.as_mut() {
                     c.tick();

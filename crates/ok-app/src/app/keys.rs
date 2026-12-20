@@ -247,6 +247,7 @@ impl App {
                     Key::Up => self.set_focus -= 1,
                     Key::Down => self.set_focus = (self.set_focus + 1).min(n - 1),
                     Key::Back => self.go(0, catalog),
+                    Key::Ok if SETTINGS[self.set_focus] == Set::Account && self.account.is_none() => self.begin_signin(player),
                     Key::Left | Key::Right | Key::Ok => self.setting(SETTINGS[self.set_focus], k, catalog),
                     _ => {}
                 }

@@ -18,6 +18,19 @@ impl App {
         self.save_sign_in();
     }
 
+    /// Opens the Sign In page (from the gate, the chat button or Settings) and starts the Kick sign-in.
+    pub(super) fn begin_signin(&mut self, player: &mut Player) {
+        self.close_pip(player, None);
+        player.stop();
+        self.playing = None;
+        self.gating = Gating::Open;
+        self.screen = Screen::SignIn;
+        self.sign_code = None;
+        self.sign_error = None;
+        self.sign_url = None;
+        self.signin = Some(signin::SignIn::start(&self.data_dir));
+    }
+
     /// Sign-in without a phone: opens the Kick sign-in address in the TV's own browser.
     pub(super) fn open_signin_browser(&mut self) {
         let Some(url) = self.sign_url.clone() else { return };
@@ -50,6 +63,7 @@ impl App {
             crate::log(&format!("removing saved sign-in failed: {:?}", e.kind()));
             self.toast(tr("Signed out for this session. Octane couldn't remove the saved sign-in."));
         }
+        ok_core::auth::Tokens::clear(&self.data_dir);
         catalog.ask(Ask::SetToken(None));
         self.proxy_auth = Some(None);
         self.auth_token = None;
@@ -63,6 +77,12 @@ impl App {
     pub(super) fn setting(&mut self, s: Set, k: Key, catalog: &Catalog) {
         let flip = matches!(k, Key::Left | Key::Right | Key::Ok);
         match s {
+            Set::Account if k == Key::Ok && self.account.is_some() => {
+                self.prof_focus = 0;
+                self.in_menu = false;
+                self.screen = Screen::Profile;
+                return;
+            }
             Set::StartPage => {
                 // (signed out, Following is not among the choices: it is not in the menu either)
                 let starts: Vec<StartPage> = STARTS.iter().copied().filter(|p| *p != StartPage::Following || self.account.is_some()).collect();
@@ -184,6 +204,10 @@ impl App {
                     tr("Text").into(),
                     tr("Buttons and top tabs show text labels.").into(),
                 ),
+            },
+            Set::Account => match &self.account {
+                Some(a) => (tr("Your Profile"), a.clone(), trf("Signed in as {0}", &[a])),
+                None => (tr("Sign In"), String::new(), tr("Sign in to chat").into()),
             },
             Set::Quality => match self.prefs.remembered_quality {
                 None => (tr("Remembered Quality"), tr("Auto").into(), tr("New streams start at Auto: no quality is remembered.").into()),
