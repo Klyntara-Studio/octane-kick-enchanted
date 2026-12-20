@@ -28,13 +28,13 @@ Signed stream addresses are never logged, though the channels you opened appear 
 **Rooted TV (Homebrew Channel / root SSH):**
 
 ```sh
-tail -n 120 /tmp/octane-kick/app.log
-cat /tmp/octane-kick/status.json
+tail -n 120 /tmp/octane-kick-enchanted/app.log
+cat /tmp/octane-kick-enchanted/status.json
 ```
 
 **Developer Mode (unrooted TV, `prisoner` SSH or `ares-shell`):**
 
-webOS runs Developer Mode apps inside a jail with a private `/tmp`, so `/tmp/octane-kick/` is not visible from the
+webOS runs Developer Mode apps inside a jail with a private `/tmp`, so `/tmp/octane-kick-enchanted/` is not visible from the
 shell. Loopback (`127.0.0.1`) is shared, so the **`-debug.ipk`** build can serve its log there. It uses the same app
 ID, so installing it over the normal build keeps your settings and favorites, and it shows `(debug)` in
 Settings › Version. Build it with `OK_DEBUG_IPK=1 sh tools/build-tv.sh` (see the README) or take it from a release

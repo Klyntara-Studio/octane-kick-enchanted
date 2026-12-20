@@ -9,7 +9,7 @@ use super::*;
 use crate::luna::Luna;
 use ok_core::update::{self as upd, Release, State};
 
-const APP_ID: &str = "io.github.andreswhr.octane.kick";
+const APP_ID: &str = "io.github.klyntara.octane.kick.enchanted";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// This version's notes, from the CHANGELOG built in.
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");

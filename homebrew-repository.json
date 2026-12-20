@@ -1,10 +1,10 @@
 {
   "packages": [
     {
-      "id": "io.github.andreswhr.octane.kick",
-      "title": "Octane for Kick",
-      "iconUri": "https://raw.githubusercontent.com/andreswhr/octane-kick/main/crates/ok-app/pkg/largeIcon.png",
-      "manifestUrl": "https://github.com/andreswhr/octane-kick/releases/latest/download/io.github.andreswhr.octane.kick.manifest.json",
+      "id": "io.github.klyntara.octane.kick.enchanted",
+      "title": "Octane for Kick Enchanted",
+      "iconUri": "https://raw.githubusercontent.com/Klyntara-Studio/octane-kick-enchanted/main/crates/ok-app/pkg/largeIcon.png",
+      "manifestUrl": "https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/latest/download/io.github.klyntara.octane.kick.enchanted.manifest.json",
       "fullDescriptionUrl": "docs/homebrew-description.html",
       "shortDescription": "Native Kick client for LG webOS TVs"
     }

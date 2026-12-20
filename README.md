@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="art/octane-kick-1024.png" alt="Octane for Kick logo" width="140">
+  <img src="art/octane-kick-1024.png" alt="Octane for Kick Enchanted logo" width="140">
 </p>
 
-<h1 align="center">Octane for Kick</h1>
+<h1 align="center">Octane for Kick Enchanted</h1>
 
 <p align="center">
-  <a href="https://github.com/andreswhr/octane-kick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/andreswhr/octane-kick?color=22C55E"></a>
+  <a href="https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Klyntara-Studio/octane-kick-enchanted?color=22C55E"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
   <img alt="Platform: LG webOS" src="https://img.shields.io/badge/platform-LG%20webOS-555555">
   <img alt="Made with Rust" src="https://img.shields.io/badge/made%20with-Rust-B7410E?logo=rust&logoColor=white">
@@ -17,7 +17,12 @@ interface, ported to Kick.
 
 > Unofficial project. Not affiliated with, endorsed by, or sponsored by Kick or LG.
 
-**Latest release: [v0.1.0](https://github.com/andreswhr/octane-kick/releases/tag/v0.1.0)** · [All releases](https://github.com/andreswhr/octane-kick/releases) · [Changelog](CHANGELOG.md)
+> **Octane for Kick Enchanted** is a fork of [Octane for Kick](https://github.com/andreswhr/octane-kick) by
+> [andreswhr](https://github.com/andreswhr), who is the original author and owns the main credit for this project.
+> This fork, maintained by Klyntara Studio, only adds Kick sign-in, writing in chat, predictions and polls, and
+> channel points. It stays open source under the same license (GPL-3.0-only).
+
+**Latest release: [v0.1.0](https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/tag/v0.1.0)** · [All releases](https://github.com/Klyntara-Studio/octane-kick-enchanted/releases) · [Changelog](CHANGELOG.md)
 
 ## Features
 
@@ -66,25 +71,25 @@ On a TV with the [webOS Homebrew Channel](https://github.com/webosbrew/webos-hom
 
 1. Open the Homebrew Channel, go to **Settings** (⚙) › **Add repository** and paste:
    ```text
-   https://raw.githubusercontent.com/andreswhr/octane-kick/main/homebrew-repository.json
+   https://raw.githubusercontent.com/Klyntara-Studio/octane-kick-enchanted/main/homebrew-repository.json
    ```
-2. Go back to the app list and install **Octane for Kick**. If it does not show up, press the reload button next to
+2. Go back to the app list and install **Octane for Kick Enchanted**. If it does not show up, press the reload button next to
    the gear.
 
 Updates then show up in the Homebrew Channel, and in the app's **Settings › Updates**.
 
 ### From the `.ipk`
 
-1. Download `io.github.andreswhr.octane.kick_0.1.0_arm.ipk` from the
-   [v0.1.0 release](https://github.com/andreswhr/octane-kick/releases/tag/v0.1.0).
+1. Download `io.github.klyntara.octane.kick.enchanted_0.1.0_arm.ipk` from the
+   [v0.1.0 release](https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/tag/v0.1.0).
 2. Install it with one of these:
    - **webOS Homebrew Channel** or **webOS Dev Manager**: install the `.ipk` directly on a rooted or Developer Mode TV.
    - **LG webOS CLI** (`ares-*`, TV in Developer Mode): register the TV once with `ares-setup-device`, check it with
      `ares-device --device-list`, then:
      ```sh
-     ares-install --device <your-tv> io.github.andreswhr.octane.kick_0.1.0_arm.ipk
+     ares-install --device <your-tv> io.github.klyntara.octane.kick.enchanted_0.1.0_arm.ipk
      ```
-3. Open **Octane for Kick** from the TV's launcher.
+3. Open **Octane for Kick Enchanted** from the TV's launcher.
 
 To update, open **Settings › Updates** (Homebrew Channel TVs): it finds the newest release and installs it after
 asking. Otherwise, install the new `.ipk` over the old one.
@@ -151,7 +156,7 @@ crates/ok-core    Kick web API, HLS, chat (Centrifugo websocket and REST), favor
 crates/okctl      CLI utility for probing channels, streams, chat and replay                    (PC and TV)
 crates/ok-app     webOS app: SDL2 + GLES2 UI, exported video window, Luna Service playback      (TV)
 tools/            build-tv.sh, mkipk.py, gen-stubs.py, zigcc.py, tv/deploy.sh, helper scripts
-art/              the Octane for Kick logo and icons
+art/              the Octane for Kick Enchanted logo and icons
 ci/               stub symbol lists and expected DT_NEEDED entries
 ```
 
@@ -175,7 +180,7 @@ Useful launch parameters:
 - `{"keys":"down,right,ok"}` — replay remote key presses in sequence (requires a test build:
   `OK_FEATURES=ok-app/test-hooks`)
 
-Runtime status and logs are written on the TV to `/tmp/octane-kick/status.json` and `/tmp/octane-kick/app.log`.
+Runtime status and logs are written on the TV to `/tmp/octane-kick-enchanted/status.json` and `/tmp/octane-kick-enchanted/app.log`.
 
 ## License and credits
 

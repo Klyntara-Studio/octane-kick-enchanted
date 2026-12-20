@@ -11,7 +11,7 @@ use std::path::Path;
 
 /// The newest release's manifest: GitHub redirects `latest` to the newest non-draft, non-prerelease release.
 pub const MANIFEST_URL: &str =
-    "https://github.com/andreswhr/octane-kick/releases/latest/download/io.github.andreswhr.octane.kick.manifest.json";
+    "https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/latest/download/io.github.klyntara.octane.kick.enchanted.manifest.json";
 
 /// Where the app keeps [`State`] (`data/update.json`).
 pub const STATE_FILE: &str = "update.json";
@@ -125,7 +125,7 @@ pub fn fetch_latest(agent: &crate::http::Agent, url: &str, app_id: &str, loopbac
 mod tests {
     use super::*;
 
-    const ID: &str = "io.github.andreswhr.octane.kick";
+    const ID: &str = "io.github.klyntara.octane.kick.enchanted";
 
     fn manifest(version: &str, hash: &str) -> String {
         format!(

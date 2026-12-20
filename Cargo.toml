@@ -8,7 +8,7 @@ default-members = ["crates/ok-core", "crates/okctl"]
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-repository = "https://github.com/andreswhr/octane-kick"
+repository = "https://github.com/Klyntara-Studio/octane-kick-enchanted"
 # Not a library on crates.io: the app ships as an ipk on GitHub Releases.
 publish = false
 

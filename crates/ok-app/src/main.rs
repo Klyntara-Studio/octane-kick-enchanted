@@ -1,7 +1,7 @@
 // Copied from octane-twitch crates/ot-app/src/main.rs @707dd4c
 //! octane-kick (webOS): native Kick client: Home, Browse, Search, channel pages, the player and its screens
 //! (ported from Octane for Twitch: behaviour from bolli-twitch, look from Stremio Origin), playing the stream's own
-//! HLS in the TV's player (no local proxy). Logs: /tmp/octane-kick/app.log; status: /tmp/octane-kick/status.json.
+//! HLS in the TV's player (no local proxy). Logs: /tmp/octane-kick-enchanted/app.log; status: /tmp/octane-kick-enchanted/status.json.
 //! Launch params (JSON, argv[1], under "parameters"): {"channel":"login"} opens that channel's player at once.
 
 mod app;
@@ -23,8 +23,8 @@ use std::io::Write;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const APP_ID: &str = "io.github.andreswhr.octane.kick";
-const DIR: &str = "/tmp/octane-kick";
+const APP_ID: &str = "io.github.klyntara.octane.kick.enchanted";
+const DIR: &str = "/tmp/octane-kick-enchanted";
 const LOG_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 static LOG: Mutex<Option<(std::fs::File, u64)>> = Mutex::new(None);
@@ -89,7 +89,7 @@ mod fatal {
         line[13] = b'0' + (sig / 10 % 10) as u8;
         line[14] = b'0' + (sig % 10) as u8;
         unsafe {
-            let fd = open(c"/tmp/octane-kick/app.log".as_ptr().cast(), O_WRONLY_APPEND);
+            let fd = open(c"/tmp/octane-kick-enchanted/app.log".as_ptr().cast(), O_WRONLY_APPEND);
             if fd >= 0 {
                 write(fd, line.as_ptr().cast(), line.len());
                 close(fd);

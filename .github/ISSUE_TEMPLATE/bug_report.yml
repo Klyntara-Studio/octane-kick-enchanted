@@ -43,6 +43,6 @@ body:
     attributes:
       label: Log
       description: >-
-        If you can reach the TV over SSH, the end of /tmp/octane-kick/app.log. Signed stream addresses are never
+        If you can reach the TV over SSH, the end of /tmp/octane-kick-enchanted/app.log. Signed stream addresses are never
         logged, but it does contain the channels you opened: remove them if you prefer.
       render: text

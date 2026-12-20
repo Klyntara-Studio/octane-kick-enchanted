@@ -10,5 +10,5 @@ cd "$(dirname "$0")/../.."
 : "${TV_HOST:?set TV_HOST (the TV ssh host) in tools/local.env}"
 MIN=${1:-15}; P=${2:-{\}}; OUT=${3:-out/tv-soak.log}
 sh tools/tv/deploy.sh "$P" >/dev/null
-ssh -o BatchMode=yes "$TV_HOST" "for i in \$(seq 1 $MIN); do sleep 60; echo \"\$(date +%T) \$(cat /tmp/octane-kick/status.json)\"; done; echo; grep -E 'BREAK|run .*spliced|error|type=18|PANIC|fatal|key |quit|refresh failed|bufferingStart|session ' /tmp/octane-kick/app.log | cut -c1-160 | tail -60" > "$OUT" 2>/dev/null
+ssh -o BatchMode=yes "$TV_HOST" "for i in \$(seq 1 $MIN); do sleep 60; echo \"\$(date +%T) \$(cat /tmp/octane-kick-enchanted/status.json)\"; done; echo; grep -E 'BREAK|run .*spliced|error|type=18|PANIC|fatal|key |quit|refresh failed|bufferingStart|session ' /tmp/octane-kick-enchanted/app.log | cut -c1-160 | tail -60" > "$OUT" 2>/dev/null
 echo "done: $OUT"

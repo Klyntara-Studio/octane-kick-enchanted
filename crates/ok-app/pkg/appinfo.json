@@ -1,10 +1,10 @@
 {
-  "id": "io.github.andreswhr.octane.kick",
+  "id": "io.github.klyntara.octane.kick.enchanted",
   "version": "0.1.0",
   "vendor": "Octane",
   "type": "native",
   "main": "octane-kick",
-  "title": "Octane for Kick",
+  "title": "Octane for Kick Enchanted",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "transparent": true,
