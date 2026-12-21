@@ -181,6 +181,7 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
     ("Move to the front", "Mover al principio"),
     ("New streams start at Auto: no quality is remembered.", "Los directos nuevos empiezan en Auto: no se recuerda ninguna calidad."),
     ("New streams start at {0}p. OK forgets it: they start at Auto.", "Los directos nuevos empiezan a {0}p. OK lo olvida y vuelven a Auto."),
+    ("No camera? Open this address in your phone's browser:", "¿Sin cámara? Abre esta dirección en el navegador de tu móvil:"),
     ("No favorites yet", "Aún no tienes favoritos"),
     ("No live channels", "No hay canales en directo"),
     ("No phone? Press OK to sign in on this TV's browser.", "¿Sin móvil? Pulsa OK para entrar con el navegador del TV."),

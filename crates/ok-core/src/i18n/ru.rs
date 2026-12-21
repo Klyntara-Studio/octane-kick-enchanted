@@ -182,6 +182,7 @@ pub const RU: &[(&str, &str)] = &[
     ("Move to the front", "Переместить в начало"),
     ("New streams start at Auto: no quality is remembered.", "Новые трансляции запускаются в режиме Авто: качество не запоминается."),
     ("New streams start at {0}p. OK forgets it: they start at Auto.", "Новые трансляции запускаются в {0}p. OK сбрасывает выбор на Авто."),
+    ("No camera? Open this address in your phone's browser:", "Нет камеры? Откройте этот адрес в браузере телефона:"),
     ("No favorites yet", "В избранном пока пусто"),
     ("No live channels", "Нет каналов в эфире"),
     ("No phone? Press OK to sign in on this TV's browser.", "Нет телефона? Нажмите OK и войдите через браузер ТВ."),

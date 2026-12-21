@@ -21,7 +21,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use ok_core::centrifugo::{self, ChannelEmotes, Event, Mode};
 use ok_core::chatmsg::{ChatMessage, EmoteProvider, Segment};
-use ok_core::i18n::tr;
+use ok_core::i18n::{tr, trf};
 
 const PAD: f32 = 20.0;
 const PX: i32 = 22;
@@ -60,6 +60,8 @@ struct Line {
     came: Instant,
     /// Its place in the order lines came (strips take them by it).
     seq: usize,
+    /// When it answers another message: who wrote that one and what it said (drawn as a muted line above).
+    reply: Option<(String, String)>,
 }
 
 impl Line {
@@ -77,6 +79,7 @@ impl Line {
             at: now_ms(),
             came: Instant::now(),
             seq: 0,
+            reply: None,
         }
     }
 }
@@ -211,7 +214,30 @@ fn line_of(m: ChatMessage, kinds: &ChannelEmotes) -> Line {
         at: m.tmi_sent_ts.unwrap_or_else(now_ms),
         came: Instant::now(),
         seq: 0,
+        reply: m.reply.map(|r| (r.parent_display_name, plain_reply_text(&r.parent_msg_body))),
     }
+}
+
+/// A replied-to message as plain text: Kick's `[emote:id:name]` codes become the emote's name.
+fn plain_reply_text(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find("[emote:") {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        match tail.find(']') {
+            Some(j) => {
+                out.push_str(tail[..j].rsplit(':').next().unwrap_or(""));
+                rest = &tail[j + 1..];
+            }
+            None => {
+                out.push_str(tail);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn hex(c: &str) -> Color {
@@ -771,6 +797,16 @@ impl ChatPanel {
     /// A message as its rows at `max` wide (one row: a strip), with the look's time, picture and emotes.
     fn layout(line: &Line, t: &mut Text, img: &mut Images, look: &Look, m: Metrics, max: f32) -> (Vec<Vec<Item>>, f32, bool) {
         let mut rows: Vec<Vec<Item>> = vec![Vec::new()];
+        let mut ctx_w = 0.0f32;
+        if let (Some((who, said)), false) = (&line.reply, line.system) {
+            // Like Kick's own chat: a muted line above the message saying whom it answers and what was said.
+            let tp = (m.px as f32 * 0.85).round() as i32;
+            let lead = trf("Replying to {0}", &[&format!("@{who}")]);
+            let full = if said.is_empty() { lead } else { format!("{lead}: {said}") };
+            let fitted = t.fit(&full, tp, Weight::Regular, max);
+            ctx_w = t.measure(&fitted, tp, Weight::Regular);
+            rows = vec![vec![Item::Text(fitted, 0.0, rgba(173, 173, 184, 255), Weight::Regular, tp)], Vec::new()];
+        }
         let mut x = 0.0f32;
         let mut guessed = false;
         let muted = rgba(173, 173, 184, 255);
@@ -850,7 +886,7 @@ impl ChatPanel {
                 },
             }
         }
-        let mut widest = 0.0f32;
+        let mut widest = ctx_w;
         for w in words {
             let (item_w, item) = match w {
                 W::Pic(u, h) => {
@@ -1218,5 +1254,19 @@ mod pick_tests {
             s.rows = vec![Vec::new()];
         }
         assert!(!p.begin_pick(), "a notice is not a message to answer");
+    }
+}
+
+#[cfg(test)]
+mod reply_text_tests {
+    use super::plain_reply_text;
+
+    #[test]
+    fn emote_codes_become_their_names() {
+        assert_eq!(plain_reply_text("hi [emote:37226:KEKW] there"), "hi KEKW there");
+        assert_eq!(plain_reply_text("[emote:1:a][emote:2:b]"), "ab");
+        assert_eq!(plain_reply_text("  spaced   out  "), "spaced out");
+        assert_eq!(plain_reply_text("broken [emote:5"), "broken [emote:5");
+        assert_eq!(plain_reply_text(""), "");
     }
 }

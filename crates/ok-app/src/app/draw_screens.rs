@@ -851,8 +851,12 @@ impl App {
         match &self.sign_code {
             Some((code, uri, qr)) => {
                 if code.is_empty() {
+                    // No camera (or an old phone): the TV's own address, typed in any browser, leads to the same sign-in.
+                    let cap = t.fit(tr("No camera? Open this address in your phone's browser:"), 24, Weight::Regular, 800.0);
+                    t.draw(g, &cap, 156.0, 372.0, 24, Weight::Regular, MUTED);
+                    t.draw(g, uri, 156.0, 414.0, 40, Weight::Bold, TEXT);
                     let line = t.fit(tr("No phone? Press OK to sign in on this TV's browser."), 28, Weight::Bold, 800.0);
-                    t.draw(g, &line, 156.0, 460.0, 28, Weight::Bold, acc.acc2);
+                    t.draw(g, &line, 156.0, 520.0, 28, Weight::Bold, acc.acc2);
                 } else {
                     t.draw(g, &trf("Go to {0}", &[uri]), 156.0, 460.0, 28, Weight::Bold, acc.acc2);
                     glass::lglass_shell(g, 156.0, 520.0, 780.0, 160.0, 24.0, rgba(14, 12, 22, 170), 1.0, &acc, 0.25);

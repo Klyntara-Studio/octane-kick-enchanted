@@ -246,7 +246,11 @@ pub struct Pending {
 /// Starts a sign-in: opens the local listener and builds the Kick authorize URL.
 pub fn begin(cfg: &AppConfig) -> anyhow::Result<Pending> {
     let ip = lan_ip().ok_or(Fail::NoLan)?;
-    let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), 0))?;
+    // A short, steady port is easy to type on a phone; any free one will do when those are taken.
+    let listener = [8787u16, 8788, 8789, 0]
+        .iter()
+        .find_map(|port| TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), *port)).ok())
+        .ok_or_else(|| anyhow::anyhow!("could not open a port for the sign-in"))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
 
@@ -263,6 +267,23 @@ pub fn begin(cfg: &AppConfig) -> anyhow::Result<Pending> {
         pct_encode(&state),
     );
     Ok(Pending { url, state, verifier, listener, port })
+}
+
+impl Pending {
+    /// The address of this TV's sign-in page on the local network (what is typed in a phone's browser when the QR code
+    /// cannot be scanned): it sends whoever opens it to the same Kick address the QR code holds.
+    pub fn local_url(&self) -> String {
+        match self.listener.local_addr() {
+            Ok(a) => format!("http://{a}"),
+            Err(_) => String::new(),
+        }
+    }
+}
+
+/// Whether this request is for the page that starts the sign-in (`GET /`).
+fn is_start_page(raw: &str) -> bool {
+    let mut it = raw.lines().next().unwrap_or("").split_whitespace();
+    it.next() == Some("GET") && matches!(it.next(), Some("/") | Some("/login"))
 }
 
 /// Reads `GET /callback?code=..&state=..` out of the first line of an HTTP request.
@@ -293,6 +314,16 @@ const OK_PAGE: &str = "<!doctype html><meta charset=utf-8><meta name=viewport co
 <body style='font-family:sans-serif;background:#0b0e0f;color:#e8eceb;padding:2rem'>\
 <h2 style='color:#53fc18'>Done / Listo</h2><p>You can go back to the TV. / Ya puedes volver al TV.</p></body>";
 
+/// Sends the browser on to Kick's sign-in (the same address as the QR code).
+fn redirect(stream: &mut std::net::TcpStream, url: &str) {
+    let body = format!("<a href=\"{}\">Continue with Kick</a>", url.replace('&', "&amp;"));
+    let _ = write!(
+        stream,
+        "HTTP/1.1 302 Found\r\nLocation: {url}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+}
+
 fn respond(stream: &mut std::net::TcpStream, status: &str, body: &str) {
     let _ = write!(
         stream,
@@ -321,6 +352,7 @@ pub fn wait_for_code(p: &Pending, timeout: Duration, cancel: &dyn Fn() -> bool) 
                         return Ok(code);
                     }
                     Ok(_) => respond(&mut stream, "400 Bad Request", "state mismatch"),
+                    Err(_) if is_start_page(&raw) => redirect(&mut stream, &p.url),
                     Err(_) => respond(&mut stream, "404 Not Found", "not found"),
                 }
             }
@@ -638,12 +670,23 @@ mod tests {
         // Same machine: send the request the bridge page would send.
         let state = p.state.clone();
         let addr = p.listener.local_addr().unwrap();
+        assert!(p.local_url().starts_with("http://"));
+        let url = p.url.clone();
         let h = std::thread::spawn(move || {
-            let mut s = std::net::TcpStream::connect(addr).unwrap();
-            write!(s, "GET /callback?code=THECODE&state={} HTTP/1.1\r\nHost: tv\r\n\r\n", pct_encode(&state)).unwrap();
-            let mut out = String::new();
-            let _ = s.read_to_string(&mut out);
-            out
+            let ask = |req: String| {
+                let mut s = std::net::TcpStream::connect(addr).unwrap();
+                write!(s, "{req}").unwrap();
+                let mut out = String::new();
+                let _ = s.read_to_string(&mut out);
+                out
+            };
+            // a phone that cannot scan the QR code opens the TV's address: it is sent on to Kick, same address as the QR
+            let page = ask("GET / HTTP/1.1\r\nHost: tv\r\n\r\n".to_string());
+            assert!(page.starts_with("HTTP/1.1 302"), "{page}");
+            assert!(page.contains(&format!("Location: {url}\r\n")));
+            let unknown = ask("GET /favicon.ico HTTP/1.1\r\nHost: tv\r\n\r\n".to_string());
+            assert!(unknown.starts_with("HTTP/1.1 404"));
+            ask(format!("GET /callback?code=THECODE&state={} HTTP/1.1\r\nHost: tv\r\n\r\n", pct_encode(&state)))
         });
         let code = wait_for_code(&p, Duration::from_secs(5), &|| false).unwrap();
         assert_eq!(code, "THECODE");

@@ -15,7 +15,8 @@ use ok_core::i18n::tr;
 
 pub enum Event {
     /// What the page shows. `code` is empty for Kick (no typed code: the QR / browser carries everything);
-    /// `qr` is the full authorize address, for the QR and for the TV's browser.
+    /// `qr` is the full authorize address, for the QR and for the TV's browser; `uri` is the TV's own address on the
+    /// local network, a page that sends a phone on to the same Kick address (for when the QR code cannot be scanned).
     Code { code: String, uri: String, qr: String },
     SignedIn { token: String, login: String },
     Failed(String),
@@ -71,7 +72,7 @@ fn friendly(e: &anyhow::Error) -> &'static str {
 fn run(dir: &Path, tx: &Sender<Event>, cancel: &AtomicBool) -> anyhow::Result<()> {
     let cfg = auth::AppConfig::load(dir)?;
     let pending = auth::begin(&cfg)?;
-    let _ = tx.send(Event::Code { code: String::new(), uri: "id.kick.com".into(), qr: pending.url.clone() });
+    let _ = tx.send(Event::Code { code: String::new(), uri: pending.local_url(), qr: pending.url.clone() });
     let code = auth::wait_for_code(&pending, Duration::from_secs(600), &|| cancel.load(Ordering::Relaxed))?;
     let agent = ok_core::http::agent(concat!("octane-kick/", env!("CARGO_PKG_VERSION")));
     let tokens = auth::exchange_code(&agent, &cfg, &pending, &code)?;
