@@ -26,6 +26,77 @@ pub const SCOPES: &str = "user:read channel:read chat:write";
 /// Kick limits a chat message to 500 characters.
 pub const MAX_CHAT_CHARS: usize = 500;
 
+/// Why a sign-in or a chat line did not go through. The app turns each into a friendly, translated sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fail {
+    /// `kick-app.json` is missing or not valid: this TV has no Kick app set up.
+    NoApp,
+    /// No saved sign-in.
+    NotSignedIn,
+    /// The TV has no network address.
+    NoLan,
+    /// Kick could not be reached.
+    Offline,
+    /// Kick turned the sign-in (or its renewal) down.
+    Refused,
+    /// The sign-in was not finished in time.
+    TimedOut,
+    /// The person left the sign-in page.
+    Cancelled,
+    /// The saved sign-in no longer works and could not be renewed.
+    Expired,
+    /// Chat does not take this person's lines (followers-only chat, missing scope...).
+    NotAllowed,
+    /// Kick's rate limit.
+    TooFast,
+    /// Kick refused the text for its special characters.
+    SpecialChars,
+    /// Any other refusal of a chat line.
+    Rejected,
+    /// The channel could not be found.
+    NoChannel,
+}
+
+impl std::fmt::Display for Fail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Fail::NoApp => "this TV has no Kick app set up (kick-app.json)",
+            Fail::NotSignedIn => "not signed in",
+            Fail::NoLan => "the TV has no network address",
+            Fail::Offline => "could not reach Kick",
+            Fail::Refused => "Kick did not accept the sign-in",
+            Fail::TimedOut => "the sign-in took too long",
+            Fail::Cancelled => "cancelled",
+            Fail::Expired => "the sign-in expired",
+            Fail::NotAllowed => "not allowed to chat here",
+            Fail::TooFast => "too many messages too fast",
+            Fail::SpecialChars => "too many special characters",
+            Fail::Rejected => "Kick did not accept the message",
+            Fail::NoChannel => "no such channel",
+        })
+    }
+}
+
+impl std::error::Error for Fail {}
+
+impl Fail {
+    /// The failure inside `e`, however many layers of context were put on it.
+    pub fn of(e: &anyhow::Error) -> Option<Fail> {
+        e.downcast_ref::<Fail>().copied()
+    }
+
+    /// What an HTTP answer to `POST /public/v1/chat` means.
+    pub fn from_chat_status(status: u16, body: &str) -> Fail {
+        match status {
+            401 => Fail::Expired,
+            403 => Fail::NotAllowed,
+            429 => Fail::TooFast,
+            400 if body.contains("SPECIAL_CHARS") => Fail::SpecialChars,
+            _ => Fail::Rejected,
+        }
+    }
+}
+
 /// The user's own Kick developer app (`kick-app.json` in the data dir).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct AppConfig {
@@ -36,6 +107,10 @@ pub struct AppConfig {
 
 impl AppConfig {
     pub fn load(dir: &Path) -> anyhow::Result<Self> {
+        Self::read(dir).map_err(|e| e.context(Fail::NoApp))
+    }
+
+    fn read(dir: &Path) -> anyhow::Result<Self> {
         let raw = std::fs::read_to_string(dir.join("kick-app.json"))
             .map_err(|e| anyhow::anyhow!("kick-app.json not found in {}: {e}", dir.display()))?;
         let cfg: AppConfig = serde_json::from_str(&raw)?;
@@ -170,7 +245,7 @@ pub struct Pending {
 
 /// Starts a sign-in: opens the local listener and builds the Kick authorize URL.
 pub fn begin(cfg: &AppConfig) -> anyhow::Result<Pending> {
-    let ip = lan_ip().ok_or_else(|| anyhow::anyhow!("the TV has no LAN address (is it on Wi-Fi or Ethernet?)"))?;
+    let ip = lan_ip().ok_or(Fail::NoLan)?;
     let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), 0))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
@@ -231,7 +306,7 @@ pub fn wait_for_code(p: &Pending, timeout: Duration, cancel: &dyn Fn() -> bool) 
     let start = Instant::now();
     while start.elapsed() < timeout {
         if cancel() {
-            anyhow::bail!("cancelled");
+            return Err(Fail::Cancelled.into());
         }
         match p.listener.accept() {
             Ok((mut stream, _)) => {
@@ -253,7 +328,7 @@ pub fn wait_for_code(p: &Pending, timeout: Duration, cancel: &dyn Fn() -> bool) 
             Err(e) => return Err(e.into()),
         }
     }
-    anyhow::bail!("timed out waiting for the sign-in")
+    Err(Fail::TimedOut.into())
 }
 
 /// For the remote-only fallback: accepts the bare code, or the whole callback URL pasted/typed by the user.
@@ -294,7 +369,11 @@ fn into_tokens(r: TokenResponse, previous_refresh: &str) -> Tokens {
 }
 
 fn post_token(a: &Agent, form: &[(&str, &str)]) -> anyhow::Result<TokenResponse> {
-    let resp = a.post(TOKEN_URL).send_form(form).map_err(crate::http::sanitize_error)?;
+    let resp = match a.post(TOKEN_URL).send_form(form) {
+        Ok(r) => r,
+        Err(ureq::Error::Status(..)) => return Err(Fail::Refused.into()),
+        Err(ureq::Error::Transport(_)) => return Err(Fail::Offline.into()),
+    };
     Ok(serde_json::from_str(&resp.into_string()?)?)
 }
 
@@ -337,7 +416,9 @@ impl Pending {
 }
 
 pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens> {
-    anyhow::ensure!(!t.refresh_token.is_empty(), "no refresh token");
+    if t.refresh_token.is_empty() {
+        return Err(Fail::Expired.into());
+    }
     let r = post_token(
         a,
         &[
@@ -352,7 +433,7 @@ pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens>
 
 /// The saved sign-in, renewed first when it is about to expire (and saved again), so a caller just uses it.
 pub fn fresh_tokens(a: &Agent, cfg: &AppConfig, dir: &Path) -> anyhow::Result<Tokens> {
-    let t = Tokens::load(dir).ok_or_else(|| anyhow::anyhow!("not signed in"))?;
+    let t = Tokens::load(dir).ok_or(Fail::NotSignedIn)?;
     if !t.needs_refresh() {
         return Ok(t);
     }
@@ -363,10 +444,12 @@ pub fn fresh_tokens(a: &Agent, cfg: &AppConfig, dir: &Path) -> anyhow::Result<To
 
 /// Sends a chat line as the signed-in user, renewing the token when Kick says it expired.
 pub fn say(a: &Agent, cfg: &AppConfig, dir: &Path, broadcaster_user_id: u64, text: &str) -> anyhow::Result<()> {
-    let t = fresh_tokens(a, cfg, dir)?;
+    // A renewal Kick turns down means the saved sign-in is dead: that is "expired" to the person.
+    let dead = |e: anyhow::Error| if Fail::of(&e) == Some(Fail::Refused) { Fail::Expired.into() } else { e };
+    let t = fresh_tokens(a, cfg, dir).map_err(dead)?;
     match send_chat(a, &t.access_token, broadcaster_user_id, text) {
-        Err(e) if e.to_string().contains("expired") => {
-            let renewed = refresh(a, cfg, &t)?;
+        Err(e) if Fail::of(&e) == Some(Fail::Expired) => {
+            let renewed = refresh(a, cfg, &t).map_err(dead)?;
             renewed.save(dir)?;
             send_chat(a, &renewed.access_token, broadcaster_user_id, text)
         }
@@ -417,11 +500,17 @@ pub fn send_chat(a: &Agent, access_token: &str, broadcaster_user_id: u64, conten
         .set("Content-Type", "application/json")
         .send_string(&body)
     {
-        Ok(_) => Ok(()),
-        Err(ureq::Error::Status(401, _)) => anyhow::bail!("sign-in expired"),
-        Err(ureq::Error::Status(403, _)) => anyhow::bail!("not allowed to chat here (the channel may limit chat to followers or subscribers, or chat:write is missing)"),
-        Err(ureq::Error::Status(429, _)) => anyhow::bail!("too fast, wait a moment"),
-        Err(e) => Err(crate::http::sanitize_error(e)),
+        Ok(r) => {
+            // {"data":{"is_sent":true,"message_id":"..."}}: a line Kick says it did not send is not a success.
+            let said = r.into_string().unwrap_or_default();
+            let sent = serde_json::from_str::<serde_json::Value>(&said).ok().and_then(|v| v.pointer("/data/is_sent").and_then(|b| b.as_bool()));
+            if sent == Some(false) {
+                return Err(Fail::Rejected.into());
+            }
+            Ok(())
+        }
+        Err(ureq::Error::Status(code, r)) => Err(Fail::from_chat_status(code, &r.into_string().unwrap_or_default()).into()),
+        Err(ureq::Error::Transport(_)) => Err(Fail::Offline.into()),
     }
 }
 
@@ -475,6 +564,27 @@ mod tests {
         assert_eq!(parse_user(ok), Some((123, "Klyntara".to_string())));
         assert_eq!(parse_user(r#"{"data":[],"message":"OK"}"#), None);
         assert_eq!(parse_user("not json"), None);
+    }
+
+    #[test]
+    fn chat_answers_map_to_friendly_failures() {
+        assert_eq!(Fail::from_chat_status(401, ""), Fail::Expired);
+        assert_eq!(Fail::from_chat_status(403, ""), Fail::NotAllowed);
+        assert_eq!(Fail::from_chat_status(429, ""), Fail::TooFast);
+        assert_eq!(Fail::from_chat_status(400, r#"{"data":"MAX_SPECIAL_CHARS_ERROR","message":"Bad Request"}"#), Fail::SpecialChars);
+        assert_eq!(Fail::from_chat_status(400, "other"), Fail::Rejected);
+        assert_eq!(Fail::from_chat_status(500, ""), Fail::Rejected);
+    }
+
+    #[test]
+    fn failures_are_found_through_context() {
+        let e = anyhow::Error::new(Fail::Offline).context("while renewing");
+        assert_eq!(Fail::of(&e), Some(Fail::Offline));
+        assert_eq!(Fail::of(&anyhow::anyhow!("plain")), None);
+        // a missing Kick app file is NoApp, with the detail kept for the log
+        let missing = AppConfig::load(std::path::Path::new("/definitely/not/here")).unwrap_err();
+        assert_eq!(Fail::of(&missing), Some(Fail::NoApp));
+        assert!(format!("{missing:#}").contains("kick-app.json"));
     }
 
     #[test]

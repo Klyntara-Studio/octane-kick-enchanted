@@ -876,9 +876,20 @@ impl App {
                 }
             }
             None => {
-                let msg = self.sign_error.clone().map(|e| trf("Could not get a code: {0}", &[&e])).unwrap_or_else(|| tr("Requesting code…").into());
-                let msg = t.fit(&msg, 28, Weight::Regular, 800.0);
-                t.draw(g, &msg, 156.0, 560.0, 28, Weight::Regular, MUTED);
+                // The failure arrives as a whole sentence in the person's language: wrapped, not cut.
+                let msg = self.sign_error.clone().unwrap_or_else(|| tr("Requesting code…").into());
+                let (mut y, mut line) = (560.0, String::new());
+                for word in msg.split_whitespace() {
+                    let try_line = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                    if !line.is_empty() && t.measure(&try_line, 28, Weight::Regular) > 800.0 {
+                        t.draw(g, &line, 156.0, y, 28, Weight::Regular, MUTED);
+                        y += 40.0;
+                        line = word.to_string();
+                    } else {
+                        line = try_line;
+                    }
+                }
+                t.draw(g, &line, 156.0, y, 28, Weight::Regular, MUTED);
             }
         }
     }

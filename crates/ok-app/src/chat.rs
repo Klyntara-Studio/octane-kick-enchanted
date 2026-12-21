@@ -239,6 +239,20 @@ fn with_emoji(t: &str, out: &mut Vec<Part>) {
     }
 }
 
+/// What a chat line that did not go means, in the person's language and without technical words.
+fn friendly_send_error(e: &anyhow::Error) -> &'static str {
+    use ok_core::auth::Fail;
+    match Fail::of(e) {
+        Some(Fail::Expired | Fail::NotSignedIn | Fail::NoApp | Fail::Refused) => tr("Your sign-in expired. Sign in again from Settings."),
+        Some(Fail::NotAllowed) => tr("You can't write in this chat right now. It may be limited to followers or subscribers."),
+        Some(Fail::TooFast) => tr("You are sending messages too fast. Wait a moment."),
+        Some(Fail::SpecialChars) => tr("Your message has too many special characters."),
+        Some(Fail::Offline) => tr("Couldn't reach Kick. Check the TV's internet connection."),
+        Some(Fail::NoChannel) => tr("Couldn't find this channel."),
+        _ => tr("Your message couldn't be sent. Try again."),
+    }
+}
+
 impl ChatPanel {
     /// `account`: (the viewer's login, token) to post as them; Kick's chat is read only for now (sign-in pending).
     pub fn start(login: &str, account: Option<(String, String)>, notices: bool, data_dir: &std::path::Path) -> ChatPanel {
@@ -262,7 +276,7 @@ impl ChatPanel {
                         let id = match broadcaster {
                             Some(id) => id,
                             None => {
-                                let ch = ok_core::kick::channel(&agent, &say_slug)?.ok_or_else(|| anyhow::anyhow!("no such channel"))?;
+                                let ch = ok_core::kick::channel(&agent, &say_slug)?.ok_or(ok_core::auth::Fail::NoChannel)?;
                                 broadcaster = Some(ch.user_id);
                                 ch.user_id
                             }
@@ -273,7 +287,7 @@ impl ChatPanel {
                         Ok(()) => crate::log("chat: line sent"),
                         Err(e) => {
                             crate::log(&format!("chat: could not send: {e:#}"));
-                            let _ = say_tx.send(Up::Line(Line::system(&format!("Could not send: {e:#}"))));
+                            let _ = say_tx.send(Up::Line(Line::system(friendly_send_error(&e))));
                         }
                     }
                 }

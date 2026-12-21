@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ok_core::auth;
+use ok_core::i18n::tr;
 
 pub enum Event {
     /// What the page shows. `code` is empty for Kick (no typed code: the QR / browser carries everything);
@@ -42,15 +43,28 @@ impl SignIn {
                 if let Err(e) = run(&dir, &tx, &flag) {
                     crate::log(&format!("sign-in failed: {e:#}"));
                     if !flag.load(Ordering::Relaxed) {
-                        let _ = tx.send(Event::Failed(format!("{e:#}")));
+                        let _ = tx.send(Event::Failed(friendly(&e).to_string()));
                     }
                 }
             }
         });
         if spawned.is_err() {
-            let _ = tx.send(Event::Failed("could not start the sign-in".into()));
+            let _ = tx.send(Event::Failed(tr("Couldn't sign in. Try again.").to_string()));
         }
         SignIn { rx, cancel }
+    }
+}
+
+/// What a failed sign-in means, in the person's language (the technical detail goes to the log).
+fn friendly(e: &anyhow::Error) -> &'static str {
+    use ok_core::auth::Fail;
+    match Fail::of(e) {
+        Some(Fail::NoApp) => tr("This TV isn't set up for Kick sign-in yet. Add your Kick app as the README explains."),
+        Some(Fail::Offline) => tr("Couldn't reach Kick. Check the TV's internet connection."),
+        Some(Fail::Refused) => tr("Kick didn't accept the sign-in. Try again."),
+        Some(Fail::TimedOut) => tr("The sign-in took too long. Try again."),
+        Some(Fail::NoLan) => tr("The TV isn't connected to a network."),
+        _ => tr("Couldn't sign in. Try again."),
     }
 }
 

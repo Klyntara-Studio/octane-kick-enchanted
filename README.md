@@ -197,17 +197,35 @@ Credits and references:
 - [Twemoji](https://github.com/jdecked/twemoji) — emoji graphics shown in chat (CC-BY 4.0)
 - [Inter](https://github.com/rsms/inter) — bundled UI font (SIL Open Font License 1.1, [crates/ok-app/pkg/LICENSE-Inter.txt](crates/ok-app/pkg/LICENSE-Inter.txt))
 
-## Signing in to Kick (in development)
+## Signing in to Kick (Enchanted)
 
-Signing in uses Kick's official OAuth, and every user creates their own Kick developer app, so no secret is shared
-in this open source project. Before you start:
+Signing in lets you write in chat from the TV. It uses Kick's official OAuth, and every user creates their own Kick
+developer app, so no secret is shared in this open source project.
+
+**1. Create your Kick app** (once)
 
 1. Turn on **two-factor authentication with an authenticator app** in your Kick account (Kick requires it to create
    a developer app).
 2. Create your app at <https://kick.com/settings/developer> with the redirect URL
-   `https://klyntara-studio.github.io/octane-kick-enchanted/callback.html` and the scopes: read user information,
+   `https://klyntara-studio.github.io/octane-kick-enchanted/callback.html` and these scopes: read user information,
    read channel information and write to chat feed.
-3. Keep your Client ID and Client Secret private. They are stored only on your TV.
+3. Keep your Client ID and Client Secret private.
 
-The TV shows a QR code; scan it with your phone (on the same Wi-Fi network as the TV), accept the permissions on
-Kick, and the TV finishes the sign-in by itself.
+**2. Give the app to the TV** (once). Create `kick-app.json` in the app's data folder on the TV
+(`/media/developer/apps/usr/palm/applications/io.github.klyntara.octane.kick.enchanted/data/`), owned by the user the
+app runs as, with this content:
+
+```json
+{"client_id": "YOUR_CLIENT_ID", "client_secret": "YOUR_CLIENT_SECRET",
+ "redirect_uri": "https://klyntara-studio.github.io/octane-kick-enchanted/callback.html"}
+```
+
+**3. Sign in** (once; it stays signed in and renews itself). Two ways:
+
+- **With a phone**: Settings > Sign In shows a QR code. Scan it with a phone on the same Wi-Fi network as the TV and
+  accept the permissions on Kick.
+- **Without a phone**: on a computer with a browser (for example your server's desktop) run
+  `python3 tools/kick-login.py`. It signs in there and copies the result to the TV over SSH (see `--help` for the
+  options, such as `--ssh` and `--owner`).
+
+If chat says your sign-in expired, sign in again the same way.

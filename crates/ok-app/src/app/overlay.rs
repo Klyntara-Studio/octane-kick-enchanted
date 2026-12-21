@@ -69,7 +69,7 @@ impl App {
                     self.compose = Some((String::new(), (0, 0)));
                     unsafe { crate::ffi::SDL_StartTextInput() };
                 }
-                Some(false) if self.account.is_some() => self.toast(tr("Sign out and in again on this TV to chat from it")),
+                Some(false) if self.account.is_some() => self.toast(tr("To chat from this TV, sign in again from Settings.")),
                 Some(false) => self.begin_signin(player),
                 None => self.toast(tr("Joining the chat…")),
             },
@@ -109,7 +109,17 @@ impl App {
             self.ov_btn_set = true;
         }
         let at = btns.iter().position(|b| *b == self.ov_btn).unwrap_or(0);
+        // A live stream draws its buttons and avatar ABOVE the time bar, so the arrows go the way it looks: Down from
+        // Go Back reaches the buttons, Down from them reaches the bar, Up from the bar goes back to the buttons.
+        // (A video draws its track above them: the original order below.)
+        let live_layout = self.playing.as_ref().is_some_and(|c| c.kind != Kind::Video && c.kind != Kind::Clip);
+        let row = if btns.is_empty() { PlFocus::Avatar } else { PlFocus::Btn };
         match (self.pl_focus, k) {
+            (PlFocus::Back, Key::Down) if live_layout => self.pl_focus = row,
+            (PlFocus::Avatar | PlFocus::Btn, Key::Up) if live_layout => self.pl_focus = PlFocus::Back,
+            (PlFocus::Avatar | PlFocus::Btn, Key::Down) if live_layout => self.pl_focus = PlFocus::Knob,
+            (PlFocus::Knob, Key::Up) if live_layout => self.pl_focus = row,
+            (PlFocus::Knob, Key::Down) if live_layout => {}
             (PlFocus::Back, Key::Down) => self.pl_focus = PlFocus::Knob,
             (PlFocus::Back, Key::Ok) => self.leave_player(player),
             (PlFocus::Knob, Key::Up) => self.pl_focus = PlFocus::Back,
