@@ -1,0 +1,628 @@
+diff --git a/README.md b/README.md
+index fed0e45..5599a7b 100644
+--- a/README.md
++++ b/README.md
+@@ -197,17 +197,35 @@ Credits and references:
+ - [Twemoji](https://github.com/jdecked/twemoji) — emoji graphics shown in chat (CC-BY 4.0)
+ - [Inter](https://github.com/rsms/inter) — bundled UI font (SIL Open Font License 1.1, [crates/ok-app/pkg/LICENSE-Inter.txt](crates/ok-app/pkg/LICENSE-Inter.txt))
+ 
+-## Signing in to Kick (in development)
++## Signing in to Kick (Enchanted)
+ 
+-Signing in uses Kick's official OAuth, and every user creates their own Kick developer app, so no secret is shared
+-in this open source project. Before you start:
++Signing in lets you write in chat from the TV. It uses Kick's official OAuth, and every user creates their own Kick
++developer app, so no secret is shared in this open source project.
++
++**1. Create your Kick app** (once)
+ 
+ 1. Turn on **two-factor authentication with an authenticator app** in your Kick account (Kick requires it to create
+    a developer app).
+ 2. Create your app at <https://kick.com/settings/developer> with the redirect URL
+-   `https://klyntara-studio.github.io/octane-kick-enchanted/callback.html` and the scopes: read user information,
++   `https://klyntara-studio.github.io/octane-kick-enchanted/callback.html` and these scopes: read user information,
+    read channel information and write to chat feed.
+-3. Keep your Client ID and Client Secret private. They are stored only on your TV.
++3. Keep your Client ID and Client Secret private.
++
++**2. Give the app to the TV** (once). Create `kick-app.json` in the app's data folder on the TV
++(`/media/developer/apps/usr/palm/applications/io.github.klyntara.octane.kick.enchanted/data/`), owned by the user the
++app runs as, with this content:
++
++```json
++{"client_id": "YOUR_CLIENT_ID", "client_secret": "YOUR_CLIENT_SECRET",
++ "redirect_uri": "https://klyntara-studio.github.io/octane-kick-enchanted/callback.html"}
++```
++
++**3. Sign in** (once; it stays signed in and renews itself). Two ways:
++
++- **With a phone**: Settings > Sign In shows a QR code. Scan it with a phone on the same Wi-Fi network as the TV and
++  accept the permissions on Kick.
++- **Without a phone**: on a computer with a browser (for example your server's desktop) run
++  `python3 tools/kick-login.py`. It signs in there and copies the result to the TV over SSH (see `--help` for the
++  options, such as `--ssh` and `--owner`).
+ 
+-The TV shows a QR code; scan it with your phone (on the same Wi-Fi network as the TV), accept the permissions on
+-Kick, and the TV finishes the sign-in by itself.
++If chat says your sign-in expired, sign in again the same way.
+diff --git a/crates/ok-app/src/app/draw_screens.rs b/crates/ok-app/src/app/draw_screens.rs
+index c843631..73ccddc 100644
+--- a/crates/ok-app/src/app/draw_screens.rs
++++ b/crates/ok-app/src/app/draw_screens.rs
+@@ -876,9 +876,20 @@ impl App {
+                 }
+             }
+             None => {
+-                let msg = self.sign_error.clone().map(|e| trf("Could not get a code: {0}", &[&e])).unwrap_or_else(|| tr("Requesting code…").into());
+-                let msg = t.fit(&msg, 28, Weight::Regular, 800.0);
+-                t.draw(g, &msg, 156.0, 560.0, 28, Weight::Regular, MUTED);
++                // The failure arrives as a whole sentence in the person's language: wrapped, not cut.
++                let msg = self.sign_error.clone().unwrap_or_else(|| tr("Requesting code…").into());
++                let (mut y, mut line) = (560.0, String::new());
++                for word in msg.split_whitespace() {
++                    let try_line = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
++                    if !line.is_empty() && t.measure(&try_line, 28, Weight::Regular) > 800.0 {
++                        t.draw(g, &line, 156.0, y, 28, Weight::Regular, MUTED);
++                        y += 40.0;
++                        line = word.to_string();
++                    } else {
++                        line = try_line;
++                    }
++                }
++                t.draw(g, &line, 156.0, y, 28, Weight::Regular, MUTED);
+             }
+         }
+     }
+diff --git a/crates/ok-app/src/app/overlay.rs b/crates/ok-app/src/app/overlay.rs
+index 68f569b..09ae9bf 100644
+--- a/crates/ok-app/src/app/overlay.rs
++++ b/crates/ok-app/src/app/overlay.rs
+@@ -69,7 +69,7 @@ impl App {
+                     self.compose = Some((String::new(), (0, 0)));
+                     unsafe { crate::ffi::SDL_StartTextInput() };
+                 }
+-                Some(false) if self.account.is_some() => self.toast(tr("Sign out and in again on this TV to chat from it")),
++                Some(false) if self.account.is_some() => self.toast(tr("To chat from this TV, sign in again from Settings.")),
+                 Some(false) => self.begin_signin(player),
+                 None => self.toast(tr("Joining the chat…")),
+             },
+@@ -109,7 +109,17 @@ impl App {
+             self.ov_btn_set = true;
+         }
+         let at = btns.iter().position(|b| *b == self.ov_btn).unwrap_or(0);
++        // A live stream draws its buttons and avatar ABOVE the time bar, so the arrows go the way it looks: Down from
++        // Go Back reaches the buttons, Down from them reaches the bar, Up from the bar goes back to the buttons.
++        // (A video draws its track above them: the original order below.)
++        let live_layout = self.playing.as_ref().is_some_and(|c| c.kind != Kind::Video && c.kind != Kind::Clip);
++        let row = if btns.is_empty() { PlFocus::Avatar } else { PlFocus::Btn };
+         match (self.pl_focus, k) {
++            (PlFocus::Back, Key::Down) if live_layout => self.pl_focus = row,
++            (PlFocus::Avatar | PlFocus::Btn, Key::Up) if live_layout => self.pl_focus = PlFocus::Back,
++            (PlFocus::Avatar | PlFocus::Btn, Key::Down) if live_layout => self.pl_focus = PlFocus::Knob,
++            (PlFocus::Knob, Key::Up) if live_layout => self.pl_focus = row,
++            (PlFocus::Knob, Key::Down) if live_layout => {}
+             (PlFocus::Back, Key::Down) => self.pl_focus = PlFocus::Knob,
+             (PlFocus::Back, Key::Ok) => self.leave_player(player),
+             (PlFocus::Knob, Key::Up) => self.pl_focus = PlFocus::Back,
+diff --git a/crates/ok-app/src/chat.rs b/crates/ok-app/src/chat.rs
+index 599580e..9b8ec77 100644
+--- a/crates/ok-app/src/chat.rs
++++ b/crates/ok-app/src/chat.rs
+@@ -239,6 +239,20 @@ fn with_emoji(t: &str, out: &mut Vec<Part>) {
+     }
+ }
+ 
++/// What a chat line that did not go means, in the person's language and without technical words.
++fn friendly_send_error(e: &anyhow::Error) -> &'static str {
++    use ok_core::auth::Fail;
++    match Fail::of(e) {
++        Some(Fail::Expired | Fail::NotSignedIn | Fail::NoApp | Fail::Refused) => tr("Your sign-in expired. Sign in again from Settings."),
++        Some(Fail::NotAllowed) => tr("You can't write in this chat right now. It may be limited to followers or subscribers."),
++        Some(Fail::TooFast) => tr("You are sending messages too fast. Wait a moment."),
++        Some(Fail::SpecialChars) => tr("Your message has too many special characters."),
++        Some(Fail::Offline) => tr("Couldn't reach Kick. Check the TV's internet connection."),
++        Some(Fail::NoChannel) => tr("Couldn't find this channel."),
++        _ => tr("Your message couldn't be sent. Try again."),
++    }
++}
++
+ impl ChatPanel {
+     /// `account`: (the viewer's login, token) to post as them; Kick's chat is read only for now (sign-in pending).
+     pub fn start(login: &str, account: Option<(String, String)>, notices: bool, data_dir: &std::path::Path) -> ChatPanel {
+@@ -262,7 +276,7 @@ impl ChatPanel {
+                         let id = match broadcaster {
+                             Some(id) => id,
+                             None => {
+-                                let ch = ok_core::kick::channel(&agent, &say_slug)?.ok_or_else(|| anyhow::anyhow!("no such channel"))?;
++                                let ch = ok_core::kick::channel(&agent, &say_slug)?.ok_or(ok_core::auth::Fail::NoChannel)?;
+                                 broadcaster = Some(ch.user_id);
+                                 ch.user_id
+                             }
+@@ -273,7 +287,7 @@ impl ChatPanel {
+                         Ok(()) => crate::log("chat: line sent"),
+                         Err(e) => {
+                             crate::log(&format!("chat: could not send: {e:#}"));
+-                            let _ = say_tx.send(Up::Line(Line::system(&format!("Could not send: {e:#}"))));
++                            let _ = say_tx.send(Up::Line(Line::system(friendly_send_error(&e))));
+                         }
+                     }
+                 }
+diff --git a/crates/ok-app/src/signin.rs b/crates/ok-app/src/signin.rs
+index 125f485..9df6265 100644
+--- a/crates/ok-app/src/signin.rs
++++ b/crates/ok-app/src/signin.rs
+@@ -11,6 +11,7 @@ use std::sync::Arc;
+ use std::time::Duration;
+ 
+ use ok_core::auth;
++use ok_core::i18n::tr;
+ 
+ pub enum Event {
+     /// What the page shows. `code` is empty for Kick (no typed code: the QR / browser carries everything);
+@@ -42,18 +43,31 @@ impl SignIn {
+                 if let Err(e) = run(&dir, &tx, &flag) {
+                     crate::log(&format!("sign-in failed: {e:#}"));
+                     if !flag.load(Ordering::Relaxed) {
+-                        let _ = tx.send(Event::Failed(format!("{e:#}")));
++                        let _ = tx.send(Event::Failed(friendly(&e).to_string()));
+                     }
+                 }
+             }
+         });
+         if spawned.is_err() {
+-            let _ = tx.send(Event::Failed("could not start the sign-in".into()));
++            let _ = tx.send(Event::Failed(tr("Couldn't sign in. Try again.").to_string()));
+         }
+         SignIn { rx, cancel }
+     }
+ }
+ 
++/// What a failed sign-in means, in the person's language (the technical detail goes to the log).
++fn friendly(e: &anyhow::Error) -> &'static str {
++    use ok_core::auth::Fail;
++    match Fail::of(e) {
++        Some(Fail::NoApp) => tr("This TV isn't set up for Kick sign-in yet. Add your Kick app as the README explains."),
++        Some(Fail::Offline) => tr("Couldn't reach Kick. Check the TV's internet connection."),
++        Some(Fail::Refused) => tr("Kick didn't accept the sign-in. Try again."),
++        Some(Fail::TimedOut) => tr("The sign-in took too long. Try again."),
++        Some(Fail::NoLan) => tr("The TV isn't connected to a network."),
++        _ => tr("Couldn't sign in. Try again."),
++    }
++}
++
+ fn run(dir: &Path, tx: &Sender<Event>, cancel: &AtomicBool) -> anyhow::Result<()> {
+     let cfg = auth::AppConfig::load(dir)?;
+     let pending = auth::begin(&cfg)?;
+diff --git a/crates/ok-core/src/auth.rs b/crates/ok-core/src/auth.rs
+index ffd205f..a80251d 100644
+--- a/crates/ok-core/src/auth.rs
++++ b/crates/ok-core/src/auth.rs
+@@ -26,6 +26,77 @@ pub const SCOPES: &str = "user:read channel:read chat:write";
+ /// Kick limits a chat message to 500 characters.
+ pub const MAX_CHAT_CHARS: usize = 500;
+ 
++/// Why a sign-in or a chat line did not go through. The app turns each into a friendly, translated sentence.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Fail {
++    /// `kick-app.json` is missing or not valid: this TV has no Kick app set up.
++    NoApp,
++    /// No saved sign-in.
++    NotSignedIn,
++    /// The TV has no network address.
++    NoLan,
++    /// Kick could not be reached.
++    Offline,
++    /// Kick turned the sign-in (or its renewal) down.
++    Refused,
++    /// The sign-in was not finished in time.
++    TimedOut,
++    /// The person left the sign-in page.
++    Cancelled,
++    /// The saved sign-in no longer works and could not be renewed.
++    Expired,
++    /// Chat does not take this person's lines (followers-only chat, missing scope...).
++    NotAllowed,
++    /// Kick's rate limit.
++    TooFast,
++    /// Kick refused the text for its special characters.
++    SpecialChars,
++    /// Any other refusal of a chat line.
++    Rejected,
++    /// The channel could not be found.
++    NoChannel,
++}
++
++impl std::fmt::Display for Fail {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str(match self {
++            Fail::NoApp => "this TV has no Kick app set up (kick-app.json)",
++            Fail::NotSignedIn => "not signed in",
++            Fail::NoLan => "the TV has no network address",
++            Fail::Offline => "could not reach Kick",
++            Fail::Refused => "Kick did not accept the sign-in",
++            Fail::TimedOut => "the sign-in took too long",
++            Fail::Cancelled => "cancelled",
++            Fail::Expired => "the sign-in expired",
++            Fail::NotAllowed => "not allowed to chat here",
++            Fail::TooFast => "too many messages too fast",
++            Fail::SpecialChars => "too many special characters",
++            Fail::Rejected => "Kick did not accept the message",
++            Fail::NoChannel => "no such channel",
++        })
++    }
++}
++
++impl std::error::Error for Fail {}
++
++impl Fail {
++    /// The failure inside `e`, however many layers of context were put on it.
++    pub fn of(e: &anyhow::Error) -> Option<Fail> {
++        e.downcast_ref::<Fail>().copied()
++    }
++
++    /// What an HTTP answer to `POST /public/v1/chat` means.
++    pub fn from_chat_status(status: u16, body: &str) -> Fail {
++        match status {
++            401 => Fail::Expired,
++            403 => Fail::NotAllowed,
++            429 => Fail::TooFast,
++            400 if body.contains("SPECIAL_CHARS") => Fail::SpecialChars,
++            _ => Fail::Rejected,
++        }
++    }
++}
++
+ /// The user's own Kick developer app (`kick-app.json` in the data dir).
+ #[derive(Clone, Debug, Deserialize, Serialize)]
+ pub struct AppConfig {
+@@ -36,6 +107,10 @@ pub struct AppConfig {
+ 
+ impl AppConfig {
+     pub fn load(dir: &Path) -> anyhow::Result<Self> {
++        Self::read(dir).map_err(|e| e.context(Fail::NoApp))
++    }
++
++    fn read(dir: &Path) -> anyhow::Result<Self> {
+         let raw = std::fs::read_to_string(dir.join("kick-app.json"))
+             .map_err(|e| anyhow::anyhow!("kick-app.json not found in {}: {e}", dir.display()))?;
+         let cfg: AppConfig = serde_json::from_str(&raw)?;
+@@ -170,7 +245,7 @@ pub struct Pending {
+ 
+ /// Starts a sign-in: opens the local listener and builds the Kick authorize URL.
+ pub fn begin(cfg: &AppConfig) -> anyhow::Result<Pending> {
+-    let ip = lan_ip().ok_or_else(|| anyhow::anyhow!("the TV has no LAN address (is it on Wi-Fi or Ethernet?)"))?;
++    let ip = lan_ip().ok_or(Fail::NoLan)?;
+     let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), 0))?;
+     listener.set_nonblocking(true)?;
+     let port = listener.local_addr()?.port();
+@@ -231,7 +306,7 @@ pub fn wait_for_code(p: &Pending, timeout: Duration, cancel: &dyn Fn() -> bool)
+     let start = Instant::now();
+     while start.elapsed() < timeout {
+         if cancel() {
+-            anyhow::bail!("cancelled");
++            return Err(Fail::Cancelled.into());
+         }
+         match p.listener.accept() {
+             Ok((mut stream, _)) => {
+@@ -253,7 +328,7 @@ pub fn wait_for_code(p: &Pending, timeout: Duration, cancel: &dyn Fn() -> bool)
+             Err(e) => return Err(e.into()),
+         }
+     }
+-    anyhow::bail!("timed out waiting for the sign-in")
++    Err(Fail::TimedOut.into())
+ }
+ 
+ /// For the remote-only fallback: accepts the bare code, or the whole callback URL pasted/typed by the user.
+@@ -294,7 +369,11 @@ fn into_tokens(r: TokenResponse, previous_refresh: &str) -> Tokens {
+ }
+ 
+ fn post_token(a: &Agent, form: &[(&str, &str)]) -> anyhow::Result<TokenResponse> {
+-    let resp = a.post(TOKEN_URL).send_form(form).map_err(crate::http::sanitize_error)?;
++    let resp = match a.post(TOKEN_URL).send_form(form) {
++        Ok(r) => r,
++        Err(ureq::Error::Status(..)) => return Err(Fail::Refused.into()),
++        Err(ureq::Error::Transport(_)) => return Err(Fail::Offline.into()),
++    };
+     Ok(serde_json::from_str(&resp.into_string()?)?)
+ }
+ 
+@@ -337,7 +416,9 @@ impl Pending {
+ }
+ 
+ pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens> {
+-    anyhow::ensure!(!t.refresh_token.is_empty(), "no refresh token");
++    if t.refresh_token.is_empty() {
++        return Err(Fail::Expired.into());
++    }
+     let r = post_token(
+         a,
+         &[
+@@ -352,7 +433,7 @@ pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens>
+ 
+ /// The saved sign-in, renewed first when it is about to expire (and saved again), so a caller just uses it.
+ pub fn fresh_tokens(a: &Agent, cfg: &AppConfig, dir: &Path) -> anyhow::Result<Tokens> {
+-    let t = Tokens::load(dir).ok_or_else(|| anyhow::anyhow!("not signed in"))?;
++    let t = Tokens::load(dir).ok_or(Fail::NotSignedIn)?;
+     if !t.needs_refresh() {
+         return Ok(t);
+     }
+@@ -363,10 +444,12 @@ pub fn fresh_tokens(a: &Agent, cfg: &AppConfig, dir: &Path) -> anyhow::Result<To
+ 
+ /// Sends a chat line as the signed-in user, renewing the token when Kick says it expired.
+ pub fn say(a: &Agent, cfg: &AppConfig, dir: &Path, broadcaster_user_id: u64, text: &str) -> anyhow::Result<()> {
+-    let t = fresh_tokens(a, cfg, dir)?;
++    // A renewal Kick turns down means the saved sign-in is dead: that is "expired" to the person.
++    let dead = |e: anyhow::Error| if Fail::of(&e) == Some(Fail::Refused) { Fail::Expired.into() } else { e };
++    let t = fresh_tokens(a, cfg, dir).map_err(dead)?;
+     match send_chat(a, &t.access_token, broadcaster_user_id, text) {
+-        Err(e) if e.to_string().contains("expired") => {
+-            let renewed = refresh(a, cfg, &t)?;
++        Err(e) if Fail::of(&e) == Some(Fail::Expired) => {
++            let renewed = refresh(a, cfg, &t).map_err(dead)?;
+             renewed.save(dir)?;
+             send_chat(a, &renewed.access_token, broadcaster_user_id, text)
+         }
+@@ -417,11 +500,17 @@ pub fn send_chat(a: &Agent, access_token: &str, broadcaster_user_id: u64, conten
+         .set("Content-Type", "application/json")
+         .send_string(&body)
+     {
+-        Ok(_) => Ok(()),
+-        Err(ureq::Error::Status(401, _)) => anyhow::bail!("sign-in expired"),
+-        Err(ureq::Error::Status(403, _)) => anyhow::bail!("not allowed to chat here (the channel may limit chat to followers or subscribers, or chat:write is missing)"),
+-        Err(ureq::Error::Status(429, _)) => anyhow::bail!("too fast, wait a moment"),
+-        Err(e) => Err(crate::http::sanitize_error(e)),
++        Ok(r) => {
++            // {"data":{"is_sent":true,"message_id":"..."}}: a line Kick says it did not send is not a success.
++            let said = r.into_string().unwrap_or_default();
++            let sent = serde_json::from_str::<serde_json::Value>(&said).ok().and_then(|v| v.pointer("/data/is_sent").and_then(|b| b.as_bool()));
++            if sent == Some(false) {
++                return Err(Fail::Rejected.into());
++            }
++            Ok(())
++        }
++        Err(ureq::Error::Status(code, r)) => Err(Fail::from_chat_status(code, &r.into_string().unwrap_or_default()).into()),
++        Err(ureq::Error::Transport(_)) => Err(Fail::Offline.into()),
+     }
+ }
+ 
+@@ -477,6 +566,27 @@ mod tests {
+         assert_eq!(parse_user("not json"), None);
+     }
+ 
++    #[test]
++    fn chat_answers_map_to_friendly_failures() {
++        assert_eq!(Fail::from_chat_status(401, ""), Fail::Expired);
++        assert_eq!(Fail::from_chat_status(403, ""), Fail::NotAllowed);
++        assert_eq!(Fail::from_chat_status(429, ""), Fail::TooFast);
++        assert_eq!(Fail::from_chat_status(400, r#"{"data":"MAX_SPECIAL_CHARS_ERROR","message":"Bad Request"}"#), Fail::SpecialChars);
++        assert_eq!(Fail::from_chat_status(400, "other"), Fail::Rejected);
++        assert_eq!(Fail::from_chat_status(500, ""), Fail::Rejected);
++    }
++
++    #[test]
++    fn failures_are_found_through_context() {
++        let e = anyhow::Error::new(Fail::Offline).context("while renewing");
++        assert_eq!(Fail::of(&e), Some(Fail::Offline));
++        assert_eq!(Fail::of(&anyhow::anyhow!("plain")), None);
++        // a missing Kick app file is NoApp, with the detail kept for the log
++        let missing = AppConfig::load(std::path::Path::new("/definitely/not/here")).unwrap_err();
++        assert_eq!(Fail::of(&missing), Some(Fail::NoApp));
++        assert!(format!("{missing:#}").contains("kick-app.json"));
++    }
++
+     #[test]
+     fn chat_body_is_trimmed_and_capped() {
+         let b: serde_json::Value = serde_json::from_str(&chat_body(42, "  hola  ").unwrap()).unwrap();
+diff --git a/crates/ok-core/src/i18n/es_es.rs b/crates/ok-core/src/i18n/es_es.rs
+index 71d6f9f..a7f6f62 100644
+--- a/crates/ok-core/src/i18n/es_es.rs
++++ b/crates/ok-core/src/i18n/es_es.rs
+@@ -58,7 +58,10 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("Continue Watching", "Seguir viendo"),
+     ("Continue for now", "Seguir por ahora"),
+     ("Could not get a code: {0}", "No se pudo obtener un código: {0}"),
++    ("Couldn't find this channel.", "No se encontró este canal."),
++    ("Couldn't reach Kick. Check the TV's internet connection.", "No se pudo conectar con Kick. Revisa la conexión a internet del TV."),
+     ("Couldn't save your sign-in", "No se pudo guardar tu sesión"),
++    ("Couldn't sign in. Try again.", "No se pudo iniciar sesión. Inténtalo de nuevo."),
+     ("Custom", "Personalizada"),
+     ("Cyan", "Cian"),
+     ("Delete", "Borrar"),
+@@ -140,6 +143,7 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("Just now", "Ahora mismo"),
+     ("Just one second...", "Un momento…"),
+     ("Keep Preview on Channel Page", "Mantener vista previa en el canal"),
++    ("Kick didn't accept the sign-in. Try again.", "Kick no aceptó el inicio de sesión. Inténtalo de nuevo."),
+     ("Kick does not let this broadcast be rewound. Back to live.", "Kick no permite rebobinar esta emisión. Volviendo al directo."),
+     ("Kick emotes", "Emoticonos de Kick"),
+     ("LIVE", "EN DIRECTO"),
+@@ -289,6 +293,7 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("Text only", "Solo texto"),
+     ("The Homebrew Channel could not be reached.", "No se pudo contactar con Homebrew Channel."),
+     ("The Homebrew Channel did not install it.", "Homebrew Channel no pudo instalarla."),
++    ("The TV isn't connected to a network.", "El TV no está conectado a una red."),
+     ("The app opens on Home.", "La app se abre en Inicio."),
+     ("The app opens on {0} (on Home unless Watch History has its own page).", "La app se abre en {0} (en Inicio salvo que el historial tenga página propia)."),
+     ("The app opens on {0} (on Home when signed out).", "La app se abre en {0} (en Inicio sin sesión iniciada)."),
+@@ -297,9 +302,11 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("The download page closed after 10 minutes.", "La página de descarga se cerró tras 10 minutos."),
+     ("The download page couldn't start.", "No se pudo abrir la página de descarga."),
+     ("The language of the app's texts. System follows the TV.", "El idioma de los textos de la app. Sistema sigue el del televisor."),
++    ("The sign-in took too long. Try again.", "El inicio de sesión tardó demasiado. Inténtalo de nuevo."),
+     ("They'll show up here for easy access!", "¡Aparecerán aquí para acceder rápido!"),
+     ("This TV has no Picture-in-Picture (it needs webOS 5 or later).", "Esta TV no tiene imagen en imagen (hace falta webOS 5 o posterior)."),
+     ("This TV isn't on a local network.", "Esta TV no está en una red local."),
++    ("This TV isn't set up for Kick sign-in yet. Add your Kick app as the README explains.", "Este TV aún no está configurado para iniciar sesión en Kick. Añade tu app de Kick como explica el README."),
+     ("This broadcast is still live. Download it once it ends.", "Esta emisión sigue en directo. Descárgala cuando acabe."),
+     ("This channel does not save its broadcasts, so it cannot be rewound.", "Este canal no guarda sus emisiones, así que no se puede rebobinar."),
+     ("This channel has no videos", "Este canal no tiene vídeos"),
+@@ -311,6 +318,7 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("This video is only available to subscribers. Please subscribe on Kick.com or your mobile device.", "Este vídeo solo está disponible para suscriptores. Suscríbete en Kick.com o desde tu móvil."),
+     ("Ticker", "Tira"),
+     ("Timestamps", "Horas"),
++    ("To chat from this TV, sign in again from Settings.", "Para chatear desde este TV, vuelve a iniciar sesión desde Ajustes."),
+     ("Today", "Hoy"),
+     ("Top", "Arriba"),
+     ("Try Again", "Reintentar"),
+@@ -354,7 +362,9 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("Yes, watch it again", "Sí, ver de nuevo"),
+     ("Yesterday", "Ayer"),
+     ("You are now following {0}", "Ahora sigues a {0}"),
++    ("You are sending messages too fast. Wait a moment.", "Estás enviando mensajes muy rápido. Espera un momento."),
+     ("You can change this anytime in your content preference settings.", "Puedes cambiar esto en cualquier momento en tus ajustes de preferencias de contenido."),
++    ("You can't write in this chat right now. It may be limited to followers or subscribers.", "Ahora no puedes escribir en este chat. Puede estar limitado a seguidores o suscriptores."),
+     ("You unfollowed {0}", "Has dejado de seguir a {0}"),
+     ("You will no longer receive notifications, have access to their Follower Emotes or see them in your followed channels list.", "Dejarás de recibir notificaciones, de tener acceso a sus emoticonos de seguidor y de ver este canal en tu lista de seguidos."),
+     ("You're signed in for this session. Try saving again to keep your profile when Octane restarts.", "Has iniciado sesión para esta vez. Intenta guardarla de nuevo para conservar tu perfil al reiniciar Octane."),
+@@ -362,6 +372,9 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
+     ("Your Profile", "Tu perfil"),
+     ("Your linked parent or guardian account has restricted your access to this content.", "La cuenta vinculada de tu padre, madre o tutor ha restringido tu acceso a este contenido."),
+     ("Your message could not be sent.", "No se pudo enviar tu mensaje."),
++    ("Your message couldn't be sent. Try again.", "No se pudo enviar tu mensaje. Inténtalo de nuevo."),
++    ("Your message has too many special characters.", "Tu mensaje tiene demasiados caracteres especiales."),
++    ("Your sign-in expired. Sign in again from Settings.", "Tu sesión caducó. Vuelve a iniciar sesión desde Ajustes."),
+     ("about {0}", "unos {0}"),
+     ("{0} available", "{0} disponible"),
+     ("{0} day ago", "hace {0} día"),
+diff --git a/crates/ok-core/src/i18n/fr.rs b/crates/ok-core/src/i18n/fr.rs
+index ff0fdd7..939f11c 100644
+--- a/crates/ok-core/src/i18n/fr.rs
++++ b/crates/ok-core/src/i18n/fr.rs
+@@ -59,7 +59,10 @@ pub const FR: &[(&str, &str)] = &[
+     ("Continue Watching", "Reprendre la lecture"),
+     ("Continue for now", "Continuer pour l'instant"),
+     ("Could not get a code: {0}", "Impossible d'obtenir un code : {0}"),
++    ("Couldn't find this channel.", "Cette chaîne est introuvable."),
++    ("Couldn't reach Kick. Check the TV's internet connection.", "Impossible de joindre Kick. Vérifiez la connexion internet de la TV."),
+     ("Couldn't save your sign-in", "Impossible d'enregistrer votre connexion"),
++    ("Couldn't sign in. Try again.", "Connexion impossible. Réessayez."),
+     ("Custom", "Personnalisé"),
+     ("Cyan", "Cyan"),
+     ("Delete", "Supprimer"),
+@@ -141,6 +144,7 @@ pub const FR: &[(&str, &str)] = &[
+     ("Just now", "À l'instant"),
+     ("Just one second...", "Un instant…"),
+     ("Keep Preview on Channel Page", "Garder l'aperçu sur la page chaîne"),
++    ("Kick didn't accept the sign-in. Try again.", "Kick n'a pas accepté la connexion. Réessayez."),
+     ("Kick does not let this broadcast be rewound. Back to live.", "Kick ne permet pas de rembobiner cette diffusion. Retour au direct."),
+     ("Kick emotes", "Émoticônes Kick"),
+     ("LIVE", "EN DIRECT"),
+@@ -290,6 +294,7 @@ pub const FR: &[(&str, &str)] = &[
+     ("Text only", "Texte seul"),
+     ("The Homebrew Channel could not be reached.", "Impossible de joindre Homebrew Channel."),
+     ("The Homebrew Channel did not install it.", "Homebrew Channel n'a pas pu l'installer."),
++    ("The TV isn't connected to a network.", "La TV n'est pas connectée à un réseau."),
+     ("The app opens on Home.", "L'app s'ouvre sur Accueil."),
+     ("The app opens on {0} (on Home unless Watch History has its own page).", "L'app s'ouvre sur {0} (sur Accueil sauf si l'historique a sa propre page)."),
+     ("The app opens on {0} (on Home when signed out).", "L'app s'ouvre sur {0} (sur Accueil si déconnecté)."),
+@@ -298,9 +303,11 @@ pub const FR: &[(&str, &str)] = &[
+     ("The download page closed after 10 minutes.", "La page de téléchargement s'est fermée après 10 minutes."),
+     ("The download page couldn't start.", "La page de téléchargement n'a pas pu démarrer."),
+     ("The language of the app's texts. System follows the TV.", "La langue de l'interface. Système suit la langue de la TV."),
++    ("The sign-in took too long. Try again.", "La connexion a pris trop de temps. Réessayez."),
+     ("They'll show up here for easy access!", "Elles apparaîtront ici pour un accès rapide !"),
+     ("This TV has no Picture-in-Picture (it needs webOS 5 or later).", "Ce téléviseur n'a pas l'image dans l'image (webOS 5 ou plus récent requis)."),
+     ("This TV isn't on a local network.", "Ce téléviseur n'est pas sur un réseau local."),
++    ("This TV isn't set up for Kick sign-in yet. Add your Kick app as the README explains.", "Cette TV n'est pas encore configurée pour la connexion à Kick. Ajoutez votre app Kick comme l'explique le README."),
+     ("This broadcast is still live. Download it once it ends.", "Ce live est toujours en cours. Téléchargez-le une fois terminé."),
+     ("This channel does not save its broadcasts, so it cannot be rewound.", "Cette chaîne n'enregistre pas ses diffusions : impossible de revenir en arrière."),
+     ("This channel has no videos", "Cette chaîne n'a aucune vidéo"),
+@@ -312,6 +319,7 @@ pub const FR: &[(&str, &str)] = &[
+     ("This video is only available to subscribers. Please subscribe on Kick.com or your mobile device.", "Cette vidéo est réservée aux abonnés. Abonnez-vous sur Kick.com ou depuis votre mobile."),
+     ("Ticker", "Bandeau défilant"),
+     ("Timestamps", "Horodatage"),
++    ("To chat from this TV, sign in again from Settings.", "Pour discuter depuis cette TV, reconnectez-vous depuis les Réglages."),
+     ("Today", "Aujourd'hui"),
+     ("Top", "Haut"),
+     ("Try Again", "Réessayer"),
+@@ -355,7 +363,9 @@ pub const FR: &[(&str, &str)] = &[
+     ("Yes, watch it again", "Oui, regarder à nouveau"),
+     ("Yesterday", "Hier"),
+     ("You are now following {0}", "Vous suivez maintenant {0}"),
++    ("You are sending messages too fast. Wait a moment.", "Vous envoyez des messages trop vite. Patientez un instant."),
+     ("You can change this anytime in your content preference settings.", "Vous pouvez modifier cela à tout moment dans vos préférences de contenu."),
++    ("You can't write in this chat right now. It may be limited to followers or subscribers.", "Vous ne pouvez pas écrire dans ce chat pour le moment. Il est peut-être réservé aux abonnés ou aux suiveurs."),
+     ("You unfollowed {0}", "Vous ne suivez plus {0}"),
+     ("You will no longer receive notifications, have access to their Follower Emotes or see them in your followed channels list.", "Vous ne recevrez plus de notifications, n'aurez plus accès aux émoticônes de follower et ne verrez plus cette chaîne dans vos suivis."),
+     ("You're signed in for this session. Try saving again to keep your profile when Octane restarts.", "Vous êtes connecté pour cette session. Réessayez d'enregistrer pour garder votre profil au redémarrage."),
+@@ -363,6 +373,9 @@ pub const FR: &[(&str, &str)] = &[
+     ("Your Profile", "Votre profil"),
+     ("Your linked parent or guardian account has restricted your access to this content.", "Le compte parent ou tuteur associé a restreint votre accès à ce contenu."),
+     ("Your message could not be sent.", "Votre message n'a pas pu être envoyé."),
++    ("Your message couldn't be sent. Try again.", "Votre message n'a pas pu être envoyé. Réessayez."),
++    ("Your message has too many special characters.", "Votre message contient trop de caractères spéciaux."),
++    ("Your sign-in expired. Sign in again from Settings.", "Votre connexion a expiré. Reconnectez-vous depuis les Réglages."),
+     ("about {0}", "environ {0}"),
+     ("{0} available", "{0} disponible"),
+     ("{0} day ago", "il y a {0} jour"),
+diff --git a/crates/ok-core/src/i18n/ru.rs b/crates/ok-core/src/i18n/ru.rs
+index 96bc8b5..7482225 100644
+--- a/crates/ok-core/src/i18n/ru.rs
++++ b/crates/ok-core/src/i18n/ru.rs
+@@ -59,7 +59,10 @@ pub const RU: &[(&str, &str)] = &[
+     ("Continue Watching", "Продолжить просмотр"),
+     ("Continue for now", "Продолжить пока так"),
+     ("Could not get a code: {0}", "Не удалось получить код: {0}"),
++    ("Couldn't find this channel.", "Канал не найден."),
++    ("Couldn't reach Kick. Check the TV's internet connection.", "Не удалось связаться с Kick. Проверьте интернет на ТВ."),
+     ("Couldn't save your sign-in", "Не удалось сохранить вход"),
++    ("Couldn't sign in. Try again.", "Не удалось войти. Попробуйте ещё раз."),
+     ("Custom", "Своё"),
+     ("Cyan", "Бирюзовый"),
+     ("Delete", "Удалить"),
+@@ -141,6 +144,7 @@ pub const RU: &[(&str, &str)] = &[
+     ("Just now", "Только что"),
+     ("Just one second...", "Секундочку…"),
+     ("Keep Preview on Channel Page", "Оставлять предпросмотр на странице канала"),
++    ("Kick didn't accept the sign-in. Try again.", "Kick не принял вход. Попробуйте ещё раз."),
+     ("Kick does not let this broadcast be rewound. Back to live.", "Kick не позволяет перемотать эту трансляцию. Возврат к эфиру."),
+     ("Kick emotes", "Смайлики Kick"),
+     ("LIVE", "В ЭФИРЕ"),
+@@ -290,6 +294,7 @@ pub const RU: &[(&str, &str)] = &[
+     ("Text only", "Только текст"),
+     ("The Homebrew Channel could not be reached.", "Не удалось связаться с Homebrew Channel."),
+     ("The Homebrew Channel did not install it.", "Homebrew Channel не смог установить обновление."),
++    ("The TV isn't connected to a network.", "ТВ не подключён к сети."),
+     ("The app opens on Home.", "Приложение открывается на Главной."),
+     ("The app opens on {0} (on Home unless Watch History has its own page).", "Приложение открывается на «{0}» (на Главной, если у истории нет отдельной страницы)."),
+     ("The app opens on {0} (on Home when signed out).", "Приложение открывается на «{0}» (на Главной без входа в аккаунт)."),
+@@ -298,9 +303,11 @@ pub const RU: &[(&str, &str)] = &[
+     ("The download page closed after 10 minutes.", "Страница загрузки закрылась через 10 минут."),
+     ("The download page couldn't start.", "Не удалось запустить страницу загрузки."),
+     ("The language of the app's texts. System follows the TV.", "Язык интерфейса приложения. «Система» следует за языком ТВ."),
++    ("The sign-in took too long. Try again.", "Вход занял слишком много времени. Попробуйте ещё раз."),
+     ("They'll show up here for easy access!", "Они появятся здесь для быстрого доступа!"),
+     ("This TV has no Picture-in-Picture (it needs webOS 5 or later).", "На этом телевизоре нет режима «картинка в картинке» (нужна webOS 5 или новее)."),
+     ("This TV isn't on a local network.", "Телевизор не подключён к локальной сети."),
++    ("This TV isn't set up for Kick sign-in yet. Add your Kick app as the README explains.", "Этот ТВ ещё не настроен для входа в Kick. Добавьте своё приложение Kick, как описано в README."),
+     ("This broadcast is still live. Download it once it ends.", "Эта трансляция ещё идёт. Скачайте её после окончания."),
+     ("This channel does not save its broadcasts, so it cannot be rewound.", "Этот канал не сохраняет трансляции, поэтому перемотка недоступна."),
+     ("This channel has no videos", "На этом канале нет видео"),
+@@ -312,6 +319,7 @@ pub const RU: &[(&str, &str)] = &[
+     ("This video is only available to subscribers. Please subscribe on Kick.com or your mobile device.", "Это видео доступно только подписчикам. Подпишитесь на Kick.com или в мобильном приложении."),
+     ("Ticker", "Бегущая строка"),
+     ("Timestamps", "Время"),
++    ("To chat from this TV, sign in again from Settings.", "Чтобы писать в чат с этого ТВ, войдите снова в настройках."),
+     ("Today", "Сегодня"),
+     ("Top", "Сверху"),
+     ("Try Again", "Повторить"),
+@@ -355,7 +363,9 @@ pub const RU: &[(&str, &str)] = &[
+     ("Yes, watch it again", "Да, смотреть снова"),
+     ("Yesterday", "Вчера"),
+     ("You are now following {0}", "Вы теперь отслеживаете {0}"),
++    ("You are sending messages too fast. Wait a moment.", "Вы отправляете сообщения слишком быстро. Подождите немного."),
+     ("You can change this anytime in your content preference settings.", "Вы можете изменить это в любой момент в настройках предпочтений контента."),
++    ("You can't write in this chat right now. It may be limited to followers or subscribers.", "Сейчас в этом чате писать нельзя. Возможно, он только для подписчиков или фолловеров."),
+     ("You unfollowed {0}", "Вы перестали отслеживать {0}"),
+     ("You will no longer receive notifications, have access to their Follower Emotes or see them in your followed channels list.", "Вы перестанете получать уведомления, потеряете доступ к смайликам фолловера и не увидите канал в списке отслеживаемых."),
+     ("You're signed in for this session. Try saving again to keep your profile when Octane restarts.", "Вы вошли на этот сеанс. Попробуйте сохранить снова, чтобы профиль остался после перезапуска Octane."),
+@@ -363,6 +373,9 @@ pub const RU: &[(&str, &str)] = &[
+     ("Your Profile", "Ваш профиль"),
+     ("Your linked parent or guardian account has restricted your access to this content.", "Связанный аккаунт родителя или опекуна ограничил доступ к этому контенту."),
+     ("Your message could not be sent.", "Не удалось отправить сообщение."),
++    ("Your message couldn't be sent. Try again.", "Не удалось отправить сообщение. Попробуйте ещё раз."),
++    ("Your message has too many special characters.", "В сообщении слишком много специальных символов."),
++    ("Your sign-in expired. Sign in again from Settings.", "Срок входа истёк. Войдите снова в настройках."),
+     ("about {0}", "около {0}"),
+     ("{0} available", "Доступна {0}"),
+     ("{0} day ago", "{0} день назад"),
