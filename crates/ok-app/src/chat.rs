@@ -112,7 +112,7 @@ struct Shown {
 pub struct ChatPanel {
     stop: Arc<AtomicBool>,
     rx: Receiver<Up>,
-    out: Sender<String>,
+    out: Sender<(String, Option<String>)>,
     /// Whether this account can post to the chat from the TV (its token has chat:edit); None while asked.
     pub can_send: Option<bool>,
     /// A past broadcast's chat (bolli chat/replay.ts): the video's position (ms) and whether it plays.
@@ -129,10 +129,16 @@ pub struct ChatPanel {
     ticked: usize,
     one: Option<(usize, Instant)>,
     last_draw: Instant,
+    /// Choosing a message to reply to: the one picked (its `seq`), the newest line still drawn meanwhile (the ones
+    /// that come later wait out of sight), the oldest line drawn, and where each message is (for the pointer).
+    sel: Option<usize>,
+    sel_limit: usize,
+    first_seq: usize,
+    rects: Vec<(usize, f32, f32, f32, f32)>,
 }
 
 impl ChatPanel {
-    fn new(stop: Arc<AtomicBool>, rx: Receiver<Up>, out: Sender<String>, channel: &str) -> ChatPanel {
+    fn new(stop: Arc<AtomicBool>, rx: Receiver<Up>, out: Sender<(String, Option<String>)>, channel: &str) -> ChatPanel {
         ChatPanel {
             stop,
             rx,
@@ -149,6 +155,10 @@ impl ChatPanel {
             ticked: 0,
             one: None,
             last_draw: Instant::now(),
+            sel: None,
+            sel_limit: 0,
+            first_seq: 0,
+            rects: Vec::new(),
         }
     }
 }
@@ -258,7 +268,7 @@ impl ChatPanel {
     pub fn start(login: &str, account: Option<(String, String)>, notices: bool, data_dir: &std::path::Path) -> ChatPanel {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
-        let (out, out_rx) = channel::<String>();
+        let (out, out_rx) = channel::<(String, Option<String>)>();
         let (st, slug) = (stop.clone(), login.to_string());
         let _ = notices;
         let _ = tx.send(Up::Line(Line::system(tr(WELCOME))));
@@ -271,7 +281,7 @@ impl ChatPanel {
                 let agent = ok_core::http::agent(concat!("octane-kick/", env!("CARGO_PKG_VERSION")));
                 let mut broadcaster: Option<u64> = None;
                 // Ends when the panel is dropped (its sender goes away).
-                while let Ok(text) = out_rx.recv() {
+                while let Ok((text, reply)) = out_rx.recv() {
                     let result = (|| -> anyhow::Result<()> {
                         let id = match broadcaster {
                             Some(id) => id,
@@ -281,7 +291,7 @@ impl ChatPanel {
                                 ch.user_id
                             }
                         };
-                        ok_core::auth::say(&agent, &cfg, &dir, id, &text)
+                        ok_core::auth::say(&agent, &cfg, &dir, id, &text, reply.as_deref())
                     })();
                     match result {
                         Ok(()) => crate::log("chat: line sent"),
@@ -332,7 +342,7 @@ impl ChatPanel {
     pub fn start_replay(video_id: &str, login: &str) -> ChatPanel {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
-        let (out, _out_rx) = channel::<String>();
+        let (out, _out_rx) = channel::<(String, Option<String>)>();
         let pos = Arc::new(AtomicU64::new(0));
         let playing = Arc::new(AtomicBool::new(false));
         let (st, ps, pl, vid, slug) = (stop.clone(), pos.clone(), playing.clone(), video_id.to_string(), login.to_string());
@@ -423,9 +433,75 @@ impl ChatPanel {
 
     /// Posts a line as the viewer (when `can_send`).
     pub fn send(&self, text: &str) {
+        self.send_reply(text, None);
+    }
+
+    /// Posts a line as the viewer, as an answer to the message with this id when there is one.
+    pub fn send_reply(&self, text: &str, reply_to: Option<String>) {
         if !text.trim().is_empty() {
-            let _ = self.out.send(text.to_string());
+            let _ = self.out.send((text.to_string(), reply_to));
         }
+    }
+
+    /// A message somebody wrote (not a notice) that could be replied to.
+    fn pickable(s: &Shown) -> bool {
+        !s.line.system && !s.line.id.is_empty() && !s.rows.is_empty()
+    }
+
+    /// Starts choosing a message to reply to, on the newest one; false when there is none.
+    pub fn begin_pick(&mut self) -> bool {
+        let Some(last) = self.shown.iter().rev().find(|s| Self::pickable(s)) else { return false };
+        self.sel = Some(last.line.seq);
+        self.sel_limit = self.shown.back().map(|s| s.line.seq).unwrap_or(0);
+        true
+    }
+
+    pub fn picking(&self) -> bool {
+        self.sel.is_some()
+    }
+
+    pub fn end_pick(&mut self) {
+        self.sel = None;
+        self.rects.clear();
+    }
+
+    /// Moves the choice to the next older (or newer) message; the panel scrolls to keep it in view.
+    pub fn pick_move(&mut self, older: bool) {
+        let seqs: Vec<usize> = self.shown.iter().filter(|s| Self::pickable(s)).map(|s| s.line.seq).collect();
+        let Some(cur) = self.sel else { return };
+        let Some(i) = seqs.iter().position(|q| *q == cur) else {
+            // (the one picked scrolled out of the 150 kept: start again from the newest)
+            self.sel = seqs.last().copied();
+            self.sel_limit = self.shown.back().map(|s| s.line.seq).unwrap_or(0);
+            return;
+        };
+        let q = if older { seqs[i.saturating_sub(1)] } else { seqs[(i + 1).min(seqs.len() - 1)] };
+        self.pick_seq(q);
+    }
+
+    /// Chooses the message with this order number (the pointer, or a move).
+    pub fn pick_seq(&mut self, q: usize) {
+        if !self.shown.iter().any(|s| s.line.seq == q && Self::pickable(s)) {
+            return;
+        }
+        self.sel = Some(q);
+        if q < self.first_seq || q > self.sel_limit {
+            self.sel_limit = q;
+        }
+    }
+
+    /// The message chosen: its id and the name of who wrote it.
+    pub fn picked(&self) -> Option<(String, String)> {
+        let q = self.sel?;
+        let s = self.shown.iter().find(|s| s.line.seq == q)?;
+        let name = s.line.name.trim().trim_end_matches(':').trim();
+        let name = if name.is_empty() { s.line.login.as_str() } else { name };
+        Some((s.line.id.clone(), name.to_string()))
+    }
+
+    /// Where each message was drawn last (order number, x, y, width, height), while choosing.
+    pub fn pick_rects(&self) -> &[(usize, f32, f32, f32, f32)] {
+        &self.rects
     }
 
     /// Takes what came in (a few hundred at most: the oldest are skipped as Twitch's app does when too many come).
@@ -509,6 +585,11 @@ impl Look {
             fade_s: p.chat_fade_secs,
             shows,
         }
+    }
+
+    /// Whether messages can be chosen in this look: the side chat and the chat over the video (not the strips).
+    pub fn can_pick(&self) -> bool {
+        matches!(self.layout.flow, Flow::Column | Flow::Rows)
     }
 
     fn strip(&self) -> bool {
@@ -650,7 +731,7 @@ impl ChatPanel {
     /// drawn here (a coloured circle with the name's first letter).
     pub fn example() -> ChatPanel {
         let (_tx, rx) = channel();
-        let (out, _) = channel::<String>();
+        let (out, _) = channel::<(String, Option<String>)>();
         let mut p = ChatPanel::new(Arc::new(AtomicBool::new(false)), rx, out, "example");
         p.can_send = Some(false);
         for (i, e) in EXAMPLES.iter().enumerate() {
@@ -920,9 +1001,15 @@ impl ChatPanel {
                 let gap = 8.0 * l.scale;
                 let bpad = if bubbles { 6.0 * l.scale } else { 0.0 };
                 // What may show, newest first, until the panel is full; over the video only whole messages show.
+                // While choosing a message to reply to, the lines that came later wait out of sight.
+                let end = match self.sel {
+                    Some(_) => self.shown.iter().position(|s| s.line.seq > self.sel_limit).unwrap_or(self.shown.len()),
+                    None => self.shown.len(),
+                };
+                self.rects.clear();
                 let mut need = 0.0;
-                let mut first = self.shown.len();
-                for i in (0..self.shown.len()).rev() {
+                let mut first = end;
+                for i in (0..end).rev() {
                     let s = &self.shown[i];
                     if s.rows.is_empty() {
                         first = i;
@@ -941,12 +1028,21 @@ impl ChatPanel {
                 // Twitch's column: the rows from the top until they fill it; over the video: to its bottom.
                 let mut y = if column && need <= bottom - top { top } else { bottom - need };
                 g.clip_push(p.x, top, p.w, bottom - top);
-                for s in self.shown.iter().skip(first) {
+                self.first_seq = self.shown.get(first).map(|s| s.line.seq).unwrap_or(0);
+                for s in self.shown.iter().skip(first).take(end - first) {
                     if s.rows.is_empty() {
                         continue;
                     }
-                    let a = fade(look, s.line.came);
+                    // (choosing: every line stays fully visible)
+                    let a = if self.sel.is_some() { 1.0 } else { fade(look, s.line.came) };
                     let h = s.rows.len() as f32 * m.line_h;
+                    if self.sel.is_some() && Self::pickable(s) {
+                        self.rects.push((s.line.seq, p.x, y - 3.0, p.w, h + 2.0 * bpad + 6.0));
+                    }
+                    if self.sel == Some(s.line.seq) {
+                        g.rrect(p.x + 4.0, y - 3.0, p.w - 8.0, h + 2.0 * bpad + 6.0, 10.0 * l.scale, rgba(83, 252, 24, 44));
+                        g.rect(p.x + 4.0, y - 3.0, 4.0, h + 2.0 * bpad + 6.0, rgba(83, 252, 24, 255));
+                    }
                     if bubbles && a > 0.0 {
                         let c = if s.line.system { rgba(38, 38, 44, 217) } else { rgba(14, 14, 16, 191) };
                         g.rrect(p.x + m.pad - 2.0 * bpad, y, s.width + 4.0 * bpad, h + 2.0 * bpad, 10.0 * l.scale, alpha(c, a));
@@ -1048,5 +1144,79 @@ impl ChatPanel {
                 g.clip_pop();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod pick_tests {
+    use super::*;
+
+    /// A panel with `n` messages that were laid out (one row each), as the drawing leaves them.
+    fn panel(n: usize) -> ChatPanel {
+        let mut p = ChatPanel::example();
+        for i in 0..n {
+            p.push_example(i);
+        }
+        for s in p.shown.iter_mut() {
+            s.rows = vec![Vec::new()];
+        }
+        p
+    }
+
+    #[test]
+    fn choosing_starts_on_the_newest_and_moves_through_the_messages() {
+        let mut p = panel(4);
+        assert!(p.begin_pick());
+        assert!(p.picking());
+        assert_eq!(p.sel, Some(4));
+        p.pick_move(true);
+        assert_eq!(p.sel, Some(3));
+        assert_eq!(p.sel_limit, 4, "still in view: the window stays");
+        // the drawing showed only from the 3rd message on: going older scrolls so the choice is in view
+        p.first_seq = 3;
+        p.pick_move(true);
+        assert_eq!(p.sel, Some(2));
+        assert_eq!(p.sel_limit, 2);
+        // going newer past the window's end brings it along
+        p.pick_move(false);
+        assert_eq!(p.sel, Some(3));
+        assert_eq!(p.sel_limit, 3);
+        // the ends stay put
+        for _ in 0..10 {
+            p.pick_move(false);
+        }
+        assert_eq!(p.sel, Some(4));
+        for _ in 0..10 {
+            p.pick_move(true);
+        }
+        assert_eq!(p.sel, Some(1));
+        p.end_pick();
+        assert!(!p.picking());
+    }
+
+    #[test]
+    fn the_message_chosen_gives_its_id_and_a_clean_name() {
+        let mut p = panel(3);
+        assert!(p.begin_pick());
+        p.pick_move(true);
+        let (id, name) = p.picked().unwrap();
+        assert_eq!(id, "example1");
+        assert!(!name.is_empty() && !name.ends_with(':'));
+        // the pointer picks a message by its order number; an unknown one changes nothing
+        p.pick_seq(1);
+        assert_eq!(p.sel, Some(1));
+        p.pick_seq(999);
+        assert_eq!(p.sel, Some(1));
+    }
+
+    #[test]
+    fn notices_and_empty_chats_cannot_be_replied_to() {
+        let mut p = panel(0);
+        assert!(!p.begin_pick());
+        p.push(Line::system("Welcome to the chat room!"));
+        for s in p.shown.iter_mut() {
+            s.rows = vec![Vec::new()];
+        }
+        assert!(!p.begin_pick(), "a notice is not a message to answer");
     }
 }

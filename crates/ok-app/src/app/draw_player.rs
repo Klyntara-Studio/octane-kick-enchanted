@@ -37,7 +37,22 @@ impl App {
         if let Some(ch) = self.chat.as_mut() {
             ch.draw(g, t, img, &look);
         }
+        // Choosing a message to reply to: each message of the chat answers the pointer.
+        if self.reply_pick {
+            let rects = self.chat.as_ref().map(|c| c.pick_rects().to_vec()).unwrap_or_default();
+            for (seq, x, y, w, h) in rects {
+                self.hit(x, y, w, h, Hit::ChatLine(seq));
+            }
+        }
         let vr = vx + vw;
+        if self.reply_pick {
+            let msg = tr("Choose a message  •  OK replies  •  Back cancels");
+            let w = t.measure(msg, 24, Weight::Bold) + 56.0;
+            let x = ((vr - w) / 2.0).max(20.0);
+            g.rrect(x, 48.0, w, 60.0, 30.0, rgba(14, 13, 22, 235));
+            g.ring(x, 48.0, w, 60.0, 30.0, 1.0, rgba(83, 252, 24, 160));
+            t.draw(g, msg, x + 28.0, 62.0, 24, Weight::Bold, TEXT);
+        }
         if Instant::now() < self.overlay_until {
             let Some(c) = self.playing.clone() else { return };
             self.ov_drawn.set(true);
@@ -301,7 +316,18 @@ impl App {
         g.ring(fx, fy, fw, 72.0, 18.0, 1.0, rgba(255, 255, 255, 50));
         let shown = if text.is_empty() { tr("Send a message").to_string() } else { t.fit(&format!("{text}|"), 30, Weight::Regular, fw - 40.0) };
         t.draw(g, &shown, fx + 20.0, fy + 18.0, 30, Weight::Regular, if text.is_empty() { MUTED } else { TEXT });
-        t.draw(g, tr("Enter sends  •  Back with nothing written closes"), fx, fy + 88.0, 22, Weight::Regular, MUTED);
+        let hint = tr("Enter sends  •  Back with nothing written closes");
+        match &self.reply_to {
+            Some((_, who)) => {
+                let lead = trf("Replying to {0}", &[who]);
+                let lw = t.measure(&lead, 22, Weight::Bold);
+                t.draw(g, &lead, fx, fy + 88.0, 22, Weight::Bold, TEXT);
+                t.draw(g, hint, fx + lw + 28.0, fy + 88.0, 22, Weight::Regular, MUTED);
+            }
+            None => {
+                t.draw(g, hint, fx, fy + 88.0, 22, Weight::Regular, MUTED);
+            }
+        }
     }
 
     /// A video's lines and its track (bolli track.ts): the bar with its purple part, the white knob with the time

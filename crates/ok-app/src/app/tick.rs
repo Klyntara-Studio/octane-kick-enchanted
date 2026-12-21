@@ -121,6 +121,10 @@ impl App {
     /// Watch time and points for the live stream playing, and the chat beside the player: live, or a past
     /// broadcast's replayed with it.
     fn tick_chat_watch(&mut self, player: &Player) {
+        // Choosing a message to reply to ends when its chat goes (another stream, chat hidden, left the player).
+        if self.reply_pick && (self.screen != Screen::Player || !self.chat_on || self.chat.as_ref().is_none_or(|c| !c.picking())) {
+            self.reply_cancel();
+        }
         let account = self.account.clone().zip(self.auth_token.clone());
         // (the player's own pages over it keep its chat and watch time: options, a QR page, Not interested, the chat's
         // settings opened from it)

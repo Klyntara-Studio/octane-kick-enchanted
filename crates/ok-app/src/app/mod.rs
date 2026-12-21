@@ -294,6 +294,8 @@ enum Hit {
     Setting(usize),
     /// The player's avatar.
     PlAvatar,
+    /// A message of the chat, while choosing one to reply to (its order number).
+    ChatLine(usize),
     /// The player's seek bar.
     Track,
     /// Try Again under a list that could not be had.
@@ -330,6 +332,8 @@ enum OvBtn {
     Chat,
     /// Writing in the live chat.
     Say,
+    /// Answering one message of the chat: the chat shows where, the arrows choose.
+    Reply,
     /// In-app Picture-in-Picture mini-player (webOS 5+ exported window only).
     Pip,
 }
@@ -630,6 +634,10 @@ pub struct App {
     vod_dvr: String,
     /// Writing to the chat (SmartTwitchTV's chat input): the text and the keyboard's focus, while open.
     compose: Option<(String, (usize, usize))>,
+    /// Choosing a message of the chat to reply to (the arrows move the choice in the chat, OK picks it).
+    reply_pick: bool,
+    /// The message being answered while its reply is written: its id and who wrote it.
+    reply_to: Option<(String, String)>,
     /// Test hook: a line posted once the chat may post (launch parameter "say").
     pub say: Option<String>,
     /// The pointer's places this frame, and whether it leads (arrows hand back to the focus' own scrolling).
@@ -794,6 +802,8 @@ impl App {
             vod_rec: false,
             vod_dvr: String::new(),
             compose: None,
+            reply_pick: false,
+            reply_to: None,
             say: None,
             hits: std::cell::RefCell::new(Vec::new()),
             pointer_on: false,

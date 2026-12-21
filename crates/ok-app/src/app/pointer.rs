@@ -27,6 +27,18 @@ impl App {
             return;
         }
         if self.screen == Screen::Player {
+            // Choosing a message to reply to: pointing at a message chooses it, a click picks it.
+            if self.reply_pick {
+                if let Some(Hit::ChatLine(seq)) = hit {
+                    if let Some(c) = self.chat.as_mut() {
+                        c.pick_seq(seq);
+                    }
+                    if click {
+                        self.reply_confirm();
+                    }
+                }
+                return;
+            }
             let shown = self.ov_drawn.get() && Instant::now() < self.overlay_until;
             if click {
                 crate::log(&format!(
@@ -175,7 +187,7 @@ impl App {
                 self.in_menu = false;
                 self.menu_refresh = false;
             }
-            Hit::Ov(_) | Hit::Quality(_) | Hit::Back | Hit::PlAvatar | Hit::Track | Hit::SkipMuted | Hit::Hold(_) | Hit::Pip | Hit::PipExpand | Hit::PipClose => {}
+            Hit::ChatLine(_) | Hit::Ov(_) | Hit::Quality(_) | Hit::Back | Hit::PlAvatar | Hit::Track | Hit::SkipMuted | Hit::Hold(_) | Hit::Pip | Hit::PipExpand | Hit::PipClose => {}
         }
         if click {
             let prev = self.screen;

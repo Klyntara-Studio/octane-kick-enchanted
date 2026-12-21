@@ -443,15 +443,15 @@ pub fn fresh_tokens(a: &Agent, cfg: &AppConfig, dir: &Path) -> anyhow::Result<To
 }
 
 /// Sends a chat line as the signed-in user, renewing the token when Kick says it expired.
-pub fn say(a: &Agent, cfg: &AppConfig, dir: &Path, broadcaster_user_id: u64, text: &str) -> anyhow::Result<()> {
+pub fn say(a: &Agent, cfg: &AppConfig, dir: &Path, broadcaster_user_id: u64, text: &str, reply_to: Option<&str>) -> anyhow::Result<()> {
     // A renewal Kick turns down means the saved sign-in is dead: that is "expired" to the person.
     let dead = |e: anyhow::Error| if Fail::of(&e) == Some(Fail::Refused) { Fail::Expired.into() } else { e };
     let t = fresh_tokens(a, cfg, dir).map_err(dead)?;
-    match send_chat(a, &t.access_token, broadcaster_user_id, text) {
+    match send_chat(a, &t.access_token, broadcaster_user_id, text, reply_to) {
         Err(e) if Fail::of(&e) == Some(Fail::Expired) => {
             let renewed = refresh(a, cfg, &t).map_err(dead)?;
             renewed.save(dir)?;
-            send_chat(a, &renewed.access_token, broadcaster_user_id, text)
+            send_chat(a, &renewed.access_token, broadcaster_user_id, text, reply_to)
         }
         r => r,
     }
@@ -479,21 +479,25 @@ pub fn fetch_user(a: &Agent, access_token: &str) -> anyhow::Result<(u64, String)
 }
 
 /// Body of `POST /public/v1/chat` for a message sent as the signed-in user.
-pub fn chat_body(broadcaster_user_id: u64, content: &str) -> anyhow::Result<String> {
+pub fn chat_body(broadcaster_user_id: u64, content: &str, reply_to: Option<&str>) -> anyhow::Result<String> {
     let content = content.trim();
     anyhow::ensure!(!content.is_empty(), "empty message");
     let content: String = content.chars().take(MAX_CHAT_CHARS).collect();
-    Ok(serde_json::json!({
+    let mut body = serde_json::json!({
         "broadcaster_user_id": broadcaster_user_id,
         "content": content,
         "type": "user",
-    })
-    .to_string())
+    });
+    // A reply names the message it answers (its id comes with every message of the chat).
+    if let Some(id) = reply_to.filter(|id| !id.is_empty()) {
+        body["reply_to_message_id"] = serde_json::Value::String(id.to_string());
+    }
+    Ok(body.to_string())
 }
 
 /// Sends a chat message as the signed-in user. Needs the `chat:write` scope.
-pub fn send_chat(a: &Agent, access_token: &str, broadcaster_user_id: u64, content: &str) -> anyhow::Result<()> {
-    let body = chat_body(broadcaster_user_id, content)?;
+pub fn send_chat(a: &Agent, access_token: &str, broadcaster_user_id: u64, content: &str, reply_to: Option<&str>) -> anyhow::Result<()> {
+    let body = chat_body(broadcaster_user_id, content, reply_to)?;
     match a
         .post(CHAT_URL)
         .set("Authorization", &format!("Bearer {access_token}"))
@@ -589,14 +593,20 @@ mod tests {
 
     #[test]
     fn chat_body_is_trimmed_and_capped() {
-        let b: serde_json::Value = serde_json::from_str(&chat_body(42, "  hola  ").unwrap()).unwrap();
+        let b: serde_json::Value = serde_json::from_str(&chat_body(42, "  hola  ", None).unwrap()).unwrap();
         assert_eq!(b["broadcaster_user_id"], 42);
         assert_eq!(b["content"], "hola");
         assert_eq!(b["type"], "user");
         let long = "x".repeat(900);
-        let b: serde_json::Value = serde_json::from_str(&chat_body(1, &long).unwrap()).unwrap();
+        let b: serde_json::Value = serde_json::from_str(&chat_body(1, &long, None).unwrap()).unwrap();
         assert_eq!(b["content"].as_str().unwrap().chars().count(), MAX_CHAT_CHARS);
-        assert!(chat_body(1, "   ").is_err());
+        assert!(chat_body(1, "   ", None).is_err());
+        // a reply carries the id of the message it answers
+        let r: serde_json::Value = serde_json::from_str(&chat_body(7, "yes", Some("msg-123")).unwrap()).unwrap();
+        assert_eq!(r["reply_to_message_id"], "msg-123");
+        assert_eq!(r["content"], "yes");
+        let plain: serde_json::Value = serde_json::from_str(&chat_body(7, "yes", Some("")).unwrap()).unwrap();
+        assert!(plain.get("reply_to_message_id").is_none());
     }
 
     #[test]

@@ -35,6 +35,9 @@ impl App {
                 if self.chat.is_some() {
                     v.push(OvBtn::Say);
                 }
+                if self.chat_on && self.chat.as_ref().is_some_and(|c| c.can_send == Some(true)) {
+                    v.push(OvBtn::Reply);
+                }
             }
             Kind::Video => {
                 if !self.vod_q.is_empty() {
@@ -63,6 +66,17 @@ impl App {
                 }
                 self.opt_focus = Some(0);
                 self.screen = Screen::Options;
+            }
+            OvBtn::Reply => {
+                if !self.chat_look().can_pick() {
+                    self.toast(tr("Replying works with the side chat or the chat over the video."));
+                } else if self.chat.as_mut().is_some_and(|c| c.begin_pick()) {
+                    // The overlay steps aside: the chat is what is being driven now.
+                    self.reply_pick = true;
+                    self.overlay_until = Instant::now();
+                } else {
+                    self.toast(tr("There are no messages to reply to yet."));
+                }
             }
             OvBtn::Say => match self.chat.as_ref().and_then(|c| c.can_send) {
                 Some(true) => {
@@ -109,22 +123,17 @@ impl App {
             self.ov_btn_set = true;
         }
         let at = btns.iter().position(|b| *b == self.ov_btn).unwrap_or(0);
-        // A live stream draws its buttons and avatar ABOVE the time bar, so the arrows go the way it looks: Down from
-        // Go Back reaches the buttons, Down from them reaches the bar, Up from the bar goes back to the buttons.
-        // (A video draws its track above them: the original order below.)
-        let live_layout = self.playing.as_ref().is_some_and(|c| c.kind != Kind::Video && c.kind != Kind::Clip);
+        // The overlay draws Go Back at the top, then the avatar and the buttons, and the time bar under them (a live
+        // stream, a rewound one and a video alike), so the arrows go the way it looks: Down from Go Back reaches the
+        // buttons, Down from them reaches the bar, and Up from the bar goes back to the buttons.
         let row = if btns.is_empty() { PlFocus::Avatar } else { PlFocus::Btn };
         match (self.pl_focus, k) {
-            (PlFocus::Back, Key::Down) if live_layout => self.pl_focus = row,
-            (PlFocus::Avatar | PlFocus::Btn, Key::Up) if live_layout => self.pl_focus = PlFocus::Back,
-            (PlFocus::Avatar | PlFocus::Btn, Key::Down) if live_layout => self.pl_focus = PlFocus::Knob,
-            (PlFocus::Knob, Key::Up) if live_layout => self.pl_focus = row,
-            (PlFocus::Knob, Key::Down) if live_layout => {}
-            (PlFocus::Back, Key::Down) => self.pl_focus = PlFocus::Knob,
+            (PlFocus::Back, Key::Down) => self.pl_focus = row,
+            (PlFocus::Avatar | PlFocus::Btn, Key::Up) => self.pl_focus = PlFocus::Back,
+            (PlFocus::Avatar | PlFocus::Btn, Key::Down) => self.pl_focus = PlFocus::Knob,
+            (PlFocus::Knob, Key::Up) => self.pl_focus = row,
+            (PlFocus::Knob, Key::Down) => {}
             (PlFocus::Back, Key::Ok) => self.leave_player(player),
-            (PlFocus::Knob, Key::Up) => self.pl_focus = PlFocus::Back,
-            (PlFocus::Knob, Key::Down) => self.pl_focus = PlFocus::Avatar,
-            (PlFocus::Avatar, Key::Up) => self.pl_focus = PlFocus::Knob,
             (PlFocus::Avatar, Key::Right) if !btns.is_empty() => self.pl_focus = PlFocus::Btn,
             (PlFocus::Avatar, Key::Ok) => {
                 // bolli: the avatar opens the channel's page.
@@ -135,7 +144,6 @@ impl App {
                 self.playing = None;
                 self.open_profile(&login, catalog);
             }
-            (PlFocus::Btn, Key::Up) => self.pl_focus = PlFocus::Knob,
             (PlFocus::Btn, Key::Left) if at == 0 => self.pl_focus = PlFocus::Avatar,
             (PlFocus::Btn, Key::Left) => self.ov_btn = btns[at - 1],
             (PlFocus::Btn, Key::Right) if at + 1 < btns.len() => self.ov_btn = btns[at + 1],
@@ -151,6 +159,39 @@ impl App {
                 player.stop();
                 self.play_card(card, player, catalog);
             }
+        }
+    }
+
+    /// Choosing a chat message to reply to: Up and Down move through the messages, OK picks one, Back gives up.
+    pub(super) fn reply_key(&mut self, k: Key) {
+        match k {
+            Key::Up | Key::Down => {
+                if let Some(c) = self.chat.as_mut() {
+                    c.pick_move(k == Key::Up);
+                }
+            }
+            Key::Ok => self.reply_confirm(),
+            Key::Back => self.reply_cancel(),
+            _ => {}
+        }
+    }
+
+    pub(super) fn reply_cancel(&mut self) {
+        if let Some(c) = self.chat.as_mut() {
+            c.end_pick();
+        }
+        self.reply_pick = false;
+    }
+
+    /// The message chosen is the one to answer: the line to write comes up (the TV's keyboard) naming who it is for.
+    pub(super) fn reply_confirm(&mut self) {
+        let target = self.chat.as_ref().and_then(|c| c.picked());
+        self.reply_cancel();
+        if let Some(t) = target {
+            self.reply_to = Some(t);
+            self.compose = Some((String::new(), (0, 0)));
+            unsafe { crate::ffi::SDL_StartTextInput() };
+            self.show_overlay();
         }
     }
 
@@ -209,6 +250,9 @@ impl App {
         if b == OvBtn::Quality {
             return BtnLook::Text(if self.qpick.is_none() { tr("Auto").to_string() } else { playing_q.to_string() });
         }
+        if b == OvBtn::Reply {
+            return BtnLook::Text(tr("Reply").to_string());
+        }
         match self.prefs.button_style {
             ButtonStyle::Icons => match b {
                 OvBtn::Full => BtnLook::Icon(Icon::FullVideo, tr("Watch Full Video")),
@@ -217,7 +261,7 @@ impl App {
                 OvBtn::Chat => if chat_open { BtnLook::Icon(Icon::ChatOff, tr("Hide Chat")) } else { BtnLook::Icon(Icon::Chat, tr("Show Chat")) },
                 OvBtn::Say => BtnLook::Icon(Icon::Pencil, tr("Chat")),
                 OvBtn::Pip => BtnLook::Icon(Icon::Pip, tr("Picture-in-Picture")),
-                OvBtn::Quality => unreachable!(),
+                OvBtn::Quality | OvBtn::Reply => unreachable!(),
             },
             ButtonStyle::Text => match b {
                 OvBtn::Full => BtnLook::Text(tr("Watch Full Video").to_string()),
@@ -226,7 +270,7 @@ impl App {
                 OvBtn::Chat => BtnLook::Text(if chat_open { tr("Hide Chat") } else { tr("Show Chat") }.to_string()),
                 OvBtn::Say => BtnLook::Text(tr("Chat").to_string()),
                 OvBtn::Pip => BtnLook::Text(tr("PiP").to_string()),
-                OvBtn::Quality => unreachable!(),
+                OvBtn::Quality | OvBtn::Reply => unreachable!(),
             },
         }
     }

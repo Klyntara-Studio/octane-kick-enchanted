@@ -109,6 +109,11 @@ impl App {
 
     /// The player's keys for a live stream (and the chat line being written).
     pub(super) fn live_key(&mut self, k: Key, player: &mut Player, catalog: &Catalog) {
+        // Choosing a chat message to reply to takes every key (Back gives up, it does not leave the stream).
+        if self.reply_pick {
+            self.reply_key(k);
+            return;
+        }
         let shown = Instant::now() < self.overlay_until;
         if k == Key::Back && !shown {
             self.back_out(player);
@@ -120,8 +125,9 @@ impl App {
             let mut open = true;
             match k {
                 Key::Ok => {
+                    let reply = self.reply_to.take().map(|(id, _)| id);
                     if let Some(c) = &self.chat {
-                        c.send(&text);
+                        c.send_reply(&text, reply);
                     }
                     open = false;
                 }
@@ -135,6 +141,7 @@ impl App {
                 self.compose = Some((text, kb));
             } else {
                 unsafe { crate::ffi::SDL_StopTextInput() };
+                self.reply_to = None;
             }
             self.show_overlay();
             return;
