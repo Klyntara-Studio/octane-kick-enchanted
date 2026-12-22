@@ -184,7 +184,6 @@ pub(super) static ES_ES: &[(&str, &str)] = &[
     ("No camera? Open this address in your phone's browser:", "¿Sin cámara? Abre esta dirección en el navegador de tu móvil:"),
     ("No favorites yet", "Aún no tienes favoritos"),
     ("No live channels", "No hay canales en directo"),
-    ("No phone? Press OK to sign in on this TV's browser.", "¿Sin móvil? Pulsa OK para entrar con el navegador del TV."),
     ("No recent searches", "Sin búsquedas recientes"),
     ("No results", "Sin resultados"),
     ("No, cancel", "No, cancelar"),

@@ -185,7 +185,6 @@ pub const RU: &[(&str, &str)] = &[
     ("No camera? Open this address in your phone's browser:", "Нет камеры? Откройте этот адрес в браузере телефона:"),
     ("No favorites yet", "В избранном пока пусто"),
     ("No live channels", "Нет каналов в эфире"),
-    ("No phone? Press OK to sign in on this TV's browser.", "Нет телефона? Нажмите OK и войдите через браузер ТВ."),
     ("No recent searches", "Нет недавних запросов"),
     ("No results", "Ничего не найдено"),
     ("No, cancel", "Нет, отмена"),

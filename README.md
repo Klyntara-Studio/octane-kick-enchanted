@@ -19,10 +19,19 @@ interface, ported to Kick.
 
 > **Octane for Kick Enchanted** is a fork of [Octane for Kick](https://github.com/andreswhr/octane-kick) by
 > [andreswhr](https://github.com/andreswhr), who is the original author and owns the main credit for this project.
-> This fork, maintained by Klyntara Studio, only adds Kick sign-in, writing in chat, predictions and polls, and
-> channel points. It stays open source under the same license (GPL-3.0-only).
+> This fork, maintained by Klyntara Studio, adds Kick sign-in, writing in chat and replying to messages. Predictions,
+> polls and channel points are planned for a separate experimental edition. It stays open source under the same
+> license (GPL-3.0-only).
 
-**Latest release: [v0.1.0](https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/tag/v0.1.0)** · [All releases](https://github.com/Klyntara-Studio/octane-kick-enchanted/releases) · [Changelog](CHANGELOG.md)
+> [!IMPORTANT]
+> **Watching needs no account. Signing in (to write in chat) needs all of this, so check it before you start:**
+> 1. A Kick account with **two-factor authentication (authenticator app)** turned on.
+> 2. **Your own Kick developer app** (free, a few minutes). No shared app or secret ships with this project.
+> 3. A **rooted TV with SSH access**, and a computer with Python 3 to copy your app to it (once).
+>
+> See [Signing in to Kick](#signing-in-to-kick-enchanted).
+
+**No release is published yet for this fork: build it from source (see [Build](#build)).** [Changelog](CHANGELOG.md)
 
 ## Features
 
@@ -32,7 +41,7 @@ interface, ported to Kick.
 - **Live rewind**: press Left on a live stream to go back into the broadcast's recording, with its own seek bar;
   moving to the end returns to live. A broadcast that is still being recorded can also be opened from its card on the
   channel page.
-- **Chat**: read-only live chat and synchronized chat replay on past broadcasts, with Kick emotes (static and
+- **Chat**: live chat (write and reply when signed in) and synchronized chat replay on past broadcasts, with Kick emotes (static and
   animated), badges and Twemoji. Side-by-side or overlay layout, position, size, background, timestamps and message
   fade are set in Settings › Live Chat.
 - **Mature content warning**: channels and videos Kick marks as mature ask before playing (off by default; turn it on
@@ -65,41 +74,19 @@ interface, ported to Kick.
 
 ## Install
 
-### From the Homebrew Channel (recommended)
+This fork has no published release yet, so build the `.ipk` yourself (see [Build](#build)) and install it with the LG
+webOS CLI or webOS Dev Manager:
 
-On a TV with the [webOS Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel):
-
-1. Open the Homebrew Channel, go to **Settings** (⚙) › **Add repository** and paste:
-   ```text
-   https://raw.githubusercontent.com/Klyntara-Studio/octane-kick-enchanted/main/homebrew-repository.json
-   ```
-2. Go back to the app list and install **Octane for Kick Enchanted**. If it does not show up, press the reload button next to
-   the gear.
-
-Updates then show up in the Homebrew Channel, and in the app's **Settings › Updates**.
-
-### From the `.ipk`
-
-1. Download `io.github.klyntara.octane.kick.enchanted_0.1.0_arm.ipk` from the
-   [v0.1.0 release](https://github.com/Klyntara-Studio/octane-kick-enchanted/releases/tag/v0.1.0).
-2. Install it with one of these:
-   - **webOS Homebrew Channel** or **webOS Dev Manager**: install the `.ipk` directly on a rooted or Developer Mode TV.
-   - **LG webOS CLI** (`ares-*`, TV in Developer Mode): register the TV once with `ares-setup-device`, check it with
-     `ares-device --device-list`, then:
-     ```sh
-     ares-install --device <your-tv> io.github.klyntara.octane.kick.enchanted_0.1.0_arm.ipk
-     ```
-3. Open **Octane for Kick Enchanted** from the TV's launcher.
-
-To update, open **Settings › Updates** (Homebrew Channel TVs): it finds the newest release and installs it after
-asking. Otherwise, install the new `.ipk` over the old one.
+```sh
+sh tools/build-tv.sh
+ares-install --device <your-tv> out/ipk/io.github.klyntara.octane.kick.enchanted_0.1.0_arm.ipk
+```
 
 ## Setup
 
-There is nothing to sign in to: in 0.1 the app works without a Kick account, so there is no Following list and chat is
-read-only. Everything else is in **Settings** (the gear pill in the top bar): start page, accent color, language,
-button style, watch history, mature content warning, remembered quality, Picture-in-Picture on Back, Favorites rows and
-Live Chat. Settings, favorites and history are stored only on the TV.
+Watching works without a Kick account. To write in chat, see [Signing in to Kick](#signing-in-to-kick-enchanted).
+Everything else is in **Settings** (the gear pill in the top bar). Settings, favorites, history and the sign-in are
+stored only on the TV.
 
 ## Compatibility
 
@@ -112,7 +99,8 @@ There are no servers, analytics, crash reports or tracking of my own. The app ta
 
 - **Kick**: streams, videos, clips, channel pages, emotes and chat.
 - **jsDelivr**: emoji images (Twemoji).
-- **GitHub**: only when Settings › Updates checks for a new release.
+- **GitHub**: when Settings › Updates checks for a new release, and the static sign-in page (GitHub Pages) that hands
+  the sign-in code back to your TV or computer.
 
 ## Build
 
@@ -199,33 +187,43 @@ Credits and references:
 
 ## Signing in to Kick (Enchanted)
 
-Signing in lets you write in chat from the TV. It uses Kick's official OAuth, and every user creates their own Kick
-developer app, so no secret is shared in this open source project.
+Signing in lets you write and reply in chat. It uses Kick's official OAuth, and every user brings their own Kick
+developer app, so no secret is shared in this open source project. Tested on a rooted LG TV (webOS 6.0); Developer
+Mode without root has not been tested.
 
-**1. Create your Kick app** (once)
+### 1. Create your Kick app (once)
 
-1. Turn on **two-factor authentication with an authenticator app** in your Kick account (Kick requires it to create
+1. In your Kick account, turn on **two-factor authentication with an authenticator app** (Kick requires it to create
    a developer app).
-2. Create your app at <https://kick.com/settings/developer> with the redirect URL
-   `https://klyntara-studio.github.io/octane-kick-enchanted/callback.html` and these scopes: read user information,
-   read channel information and write to chat feed.
-3. Keep your Client ID and Client Secret private.
+2. Open <https://kick.com/settings/developer> and create an app:
+   - **Name and description**: anything you like (for example "Octane on my TV").
+   - **Redirect URL**, exactly: `https://klyntara-studio.github.io/octane-kick-enchanted/callback.html`
+   - **Webhooks**: off.
+   - **Scopes**: *Read user information*, *Read channel information* and *Write to chat feed*.
+3. Keep the **Client ID** and **Client Secret** at hand. Never publish the secret.
 
-**2. Give the app to the TV** (once). Create `kick-app.json` in the app's data folder on the TV
-(`/media/developer/apps/usr/palm/applications/io.github.klyntara.octane.kick.enchanted/data/`), owned by the user the
-app runs as, with this content:
+### 2. Give your app to the TV (once)
 
-```json
-{"client_id": "YOUR_CLIENT_ID", "client_secret": "YOUR_CLIENT_SECRET",
- "redirect_uri": "https://klyntara-studio.github.io/octane-kick-enchanted/callback.html"}
+Open Octane on the TV and leave it open. Then, on a computer that can reach the TV over SSH, inside this repository:
+
+```sh
+python3 tools/kick-login.py --setup-only --ssh "ssh root@YOUR_TV_IP"
 ```
 
-**3. Sign in** (once; it stays signed in and renews itself). Two ways:
+It asks for the Client ID and Secret (the secret is not shown while you type) and writes them on the TV.
 
-- **With a phone**: Settings > Sign In shows a QR code. Scan it with a phone on the same Wi-Fi network as the TV and
-  accept the permissions on Kick.
-- **Without a phone**: on a computer with a browser (for example your server's desktop) run
-  `python3 tools/kick-login.py`. It signs in there and copies the result to the TV over SSH (see `--help` for the
-  options, such as `--ssh` and `--owner`).
+### 3. Sign in
 
-If chat says your sign-in expired, sign in again the same way.
+It stays signed in and renews itself. Pick one:
+
+- **With a phone** (same Wi-Fi as the TV): on the TV open **Settings › Sign In** and scan the QR code, or type the
+  address shown under it in the phone's browser.
+- **Without a phone**: on a computer with a web browser run the command below. It does step 2 and signs in at once.
+  ```sh
+  python3 tools/kick-login.py --ssh "ssh root@YOUR_TV_IP"
+  ```
+  Then close Octane and open it again.
+
+For the experimental edition add `--app-id io.github.klyntara.octane.kick.enchanted.experimental`.
+
+If chat says your sign-in expired, sign in again the same way. Reinstalling may remove the files; repeat step 2.

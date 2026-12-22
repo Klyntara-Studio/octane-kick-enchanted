@@ -13,7 +13,6 @@ impl App {
         self.following = Rows::default();
         self.signin = None;
         self.sign_code = None;
-        self.sign_url = None;
         self.go(0, catalog);
         self.save_sign_in();
     }
@@ -27,18 +26,7 @@ impl App {
         self.screen = Screen::SignIn;
         self.sign_code = None;
         self.sign_error = None;
-        self.sign_url = None;
         self.signin = Some(signin::SignIn::start(&self.data_dir));
-    }
-
-    /// Sign-in without a phone: opens the Kick sign-in address in the TV's own browser.
-    pub(super) fn open_signin_browser(&mut self) {
-        let Some(url) = self.sign_url.clone() else { return };
-        let p = serde_json::json!({ "id": "com.webos.app.browser", "params": { "target": url } }).to_string();
-        match crate::luna::Luna::helper_call("luna://com.webos.applicationManager/launch", &p, crate::player::TAG_OTHER, false) {
-            Ok(()) => crate::log("sign-in: opened the TV browser"),
-            Err(e) => crate::log(&format!("sign-in: could not open the TV browser: {e:#}")),
-        }
     }
 
     /// Applies `prefs.language` (resolved against the TV's `sys_lang`) to the global translation catalog.

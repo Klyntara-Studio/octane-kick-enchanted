@@ -1,7 +1,7 @@
 //! Kick sign-in (official OAuth 2.1 with PKCE) and chat sending. Added by Octane for Kick Enchanted.
 //!
 //! Flow: the TV opens a tiny HTTP listener on its LAN address, builds the Kick authorize URL (shown as a QR code,
-//! or opened in the TV's own browser for the remote-only option), and Kick sends the user back to the GitHub Pages
+//! or typed as the TV's local address on a phone), and Kick sends the user back to the GitHub Pages
 //! bridge (`docs/callback.html`), which forwards the code to `http://<tv-ip>:<port>/callback`. The code is useless
 //! without the PKCE verifier, which never leaves this process. Every user brings their own Kick developer app
 //! (`kick-app.json`), so no secret is shipped in this open source project.
@@ -363,23 +363,6 @@ pub fn wait_for_code(p: &Pending, timeout: Duration, cancel: &dyn Fn() -> bool) 
     Err(Fail::TimedOut.into())
 }
 
-/// For the remote-only fallback: accepts the bare code, or the whole callback URL pasted/typed by the user.
-pub fn code_from_user_input(input: &str) -> Option<String> {
-    let t = input.trim();
-    if t.is_empty() {
-        return None;
-    }
-    if let Some((_, q)) = t.split_once('?') {
-        for pair in q.split('&') {
-            if let Some(("code", v)) = pair.split_once('=') {
-                return Some(pct_decode(v));
-            }
-        }
-        return None;
-    }
-    Some(t.to_string())
-}
-
 #[derive(Deserialize)]
 struct TokenResponse {
     access_token: String,
@@ -423,28 +406,6 @@ pub fn exchange_code(a: &Agent, cfg: &AppConfig, p: &Pending, code: &str) -> any
         ],
     )?;
     Ok(into_tokens(r, ""))
-}
-
-/// Same trade, for the remote-only fallback where the verifier was kept by the caller.
-pub fn exchange_code_with_verifier(a: &Agent, cfg: &AppConfig, verifier: &str, code: &str) -> anyhow::Result<Tokens> {
-    let r = post_token(
-        a,
-        &[
-            ("grant_type", "authorization_code"),
-            ("client_id", &cfg.client_id),
-            ("client_secret", &cfg.client_secret),
-            ("redirect_uri", &cfg.redirect_uri),
-            ("code_verifier", verifier),
-            ("code", code),
-        ],
-    )?;
-    Ok(into_tokens(r, ""))
-}
-
-impl Pending {
-    pub fn verifier(&self) -> &str {
-        &self.verifier
-    }
 }
 
 pub fn refresh(a: &Agent, cfg: &AppConfig, t: &Tokens) -> anyhow::Result<Tokens> {
@@ -581,17 +542,6 @@ mod tests {
         assert!(parse_callback_request("GET /other?code=1&state=2 HTTP/1.1").is_err());
         assert!(parse_callback_request("POST /callback?code=1&state=2 HTTP/1.1").is_err());
         assert!(parse_callback_request("GET /callback?state=2 HTTP/1.1").is_err());
-    }
-
-    #[test]
-    fn user_input_accepts_code_or_url() {
-        assert_eq!(code_from_user_input("  abc123 ").as_deref(), Some("abc123"));
-        assert_eq!(
-            code_from_user_input("https://x.github.io/callback.html?code=zz%2B1&state=q").as_deref(),
-            Some("zz+1")
-        );
-        assert_eq!(code_from_user_input("https://x/callback.html?state=q"), None);
-        assert_eq!(code_from_user_input("   "), None);
     }
 
     #[test]

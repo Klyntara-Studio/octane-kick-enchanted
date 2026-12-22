@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Sign in to Kick from THIS computer and install the sign-in on the TV (no phone needed).
+"""Set up and sign in Octane for Kick Enchanted from a computer.
 
-Run it where you have a web browser (for example the desktop of your VPS through KasmVNC). It does the same official
-Kick OAuth sign-in (PKCE) the TV app does, but the browser and the code catcher are both on this computer, then it
-copies the result to the TV's app folder over SSH. Octane renews the sign-in by itself afterwards.
+It gives YOUR Kick developer app to the TV (kick-app.json) and, unless --setup-only, signs in here (official Kick
+OAuth with PKCE) and copies the sign-in to the TV too. It needs SSH access to the TV (rooted TV).
 
-  python3 tools/kick-login.py                 # asks for your Client ID / Client Secret, opens the browser
-  python3 tools/kick-login.py --out ./result  # only write the two files here (no TV)
+  python3 tools/kick-login.py --setup-only   # give your app to the TV, then sign in with your phone from the TV
+  python3 tools/kick-login.py                # no phone: sign in in this computer's browser
 
 Needs: Python 3 (standard library only). Your Client Secret is asked without echo and goes only to Kick and to the TV.
 """
@@ -18,7 +17,6 @@ TOKEN_URL = os.environ.get("KICK_TOKEN_URL", "https://id.kick.com/oauth/token")
 USERS_URL = os.environ.get("KICK_USERS_URL", "https://api.kick.com/public/v1/users")
 SCOPES = "user:read channel:read chat:write"
 DEFAULT_REDIRECT = "https://klyntara-studio.github.io/octane-kick-enchanted/callback.html"
-DEFAULT_SSH = "ssh -p 2222 -i ~/.ssh/webos_tv -o IdentitiesOnly=yes root@127.0.0.1"
 APP_ID = "io.github.klyntara.octane.kick.enchanted"
 UA = "octane-kick-login/1.0"
 
@@ -82,26 +80,53 @@ def build_files(tokens, login):
     return {"kick-auth.json": auth, "token.json": {"token": tokens["access_token"], "login": login}}
 
 
+# Which user the app runs as, asked of the TV: the running app first, then a file it already owns. A root-owned folder
+# tells nothing (files left to root cannot be read by the app), so then the person is asked to open Octane first.
+FIND_OWNER = r'''APP=$(dirname "$D")
+if [ -z "$O" ]; then for p in /proc/[0-9]*; do case "$(readlink "$p/exe" 2>/dev/null)" in "$APP"/*)
+  O=$(awk '/^Uid:/{u=$2} /^Gid:/{g=$2} END{print u":"g}' "$p/status"); break;; esac; done; fi
+for f in "$D/prefs.json" "$D/kick-app.json" "$D/history.json" "$D"; do
+  [ -n "$O" ] && break; [ -e "$f" ] || continue
+  o=$(ls -ldn "$f" | awk '{print $3":"$4}'); [ "${o%:*}" != 0 ] && O=$o
+done
+[ -n "$O" ] || { echo "Could not tell which user Octane runs as: open Octane on the TV and run this again (or use --owner UID:GID)." >&2; exit 3; }
+'''
+
+
 def install_on_tv(ssh_cmd, data_dir, files, owner=None):
     """Copies the files into the app's data folder on the TV, owned by the user the app runs as (so it can read AND
-    renew them). That user is read from a file the app already owns there (kick-app.json, prefs.json...), or --owner."""
-    pick = owner or ""
+    renew them)."""
     for name, content in files.items():
-        remote = (f'D={shlex.quote(data_dir)}; mkdir -p "$D" && O={shlex.quote(pick)}; '
-                  'if [ -z "$O" ]; then for f in kick-app.json prefs.json history.json; do '
-                  '[ -f "$D/$f" ] && O=$(ls -ln "$D/$f" | awk \'{print $3":"$4}\') && break; done; fi; '
-                  '[ -n "$O" ] || O=$(ls -ldn "$D" | awk \'{print $3":"$4}\'); '
-                  f'cat > "$D/{name}.new" && chown "$O" "$D" "$D/{name}.new" && chmod 600 "$D/{name}.new" && mv -f "$D/{name}.new" "$D/{name}"')
-        r = subprocess.run(shlex.split(ssh_cmd, posix=True) + [remote], input=json.dumps(content).encode(), capture_output=True)
+        remote = (f'D={shlex.quote(data_dir)}; O={shlex.quote(owner or "")}\n' + FIND_OWNER +
+                  f'mkdir -p "$D" && cat > "$D/{name}.new" && chown "$O" "$D" "$D/{name}.new" && '
+                  f'chmod 600 "$D/{name}.new" && mv -f "$D/{name}.new" "$D/{name}"')
+        r = subprocess.run(shlex.split(ssh_cmd) + [remote],
+                           input=json.dumps(content).encode(), capture_output=True)
         if r.returncode != 0:
             sys.exit(f"Could not copy {name} to the TV: {r.stderr.decode(errors='replace').strip()}")
+
+
+def deliver(a, ssh, data_dir, files):
+    """Writes the files on the TV, or into --out."""
+    if not a.out:
+        install_on_tv(ssh, data_dir, files, a.owner)
+        return
+    os.makedirs(a.out, exist_ok=True)
+    for name, content in files.items():
+        fd = os.open(os.path.join(a.out, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(content, f)
+    print(f"Files written in {a.out}")
 
 
 def main():
     ap = argparse.ArgumentParser(description="Sign in to Kick here and install the sign-in on the TV.")
     ap.add_argument("--client-id")
     ap.add_argument("--redirect-uri", default=DEFAULT_REDIRECT)
-    ap.add_argument("--ssh", default=DEFAULT_SSH, help="how to reach the TV (default: %(default)s)")
+    ap.add_argument("--ssh", default=os.environ.get("OCTANE_TV_SSH"),
+                    help='SSH command that reaches the TV, e.g. "ssh root@192.168.1.50" (or set OCTANE_TV_SSH; asked if missing)')
+    ap.add_argument("--setup-only", action="store_true",
+                    help="only give your Kick app to the TV; then sign in from the TV with the QR code or its address")
     ap.add_argument("--app-id", default=APP_ID, help="use ...enchanted.experimental for the experimental edition")
     ap.add_argument("--data-dir", help="the app's data folder on the TV (default: from --app-id)")
     ap.add_argument("--owner", help="UID:GID the app runs as on the TV (default: the owner of its kick-app.json)")
@@ -113,6 +138,17 @@ def main():
     secret = os.environ.get("KICK_CLIENT_SECRET") or getpass.getpass("Client Secret (hidden): ").strip()
     if not client_id or not secret:
         sys.exit("Client ID and Client Secret are needed.")
+    ssh = a.ssh
+    if not a.out and not ssh:
+        ssh = input('SSH command that reaches your TV (e.g. ssh root@192.168.1.50): ').strip()
+        if not ssh:
+            sys.exit("The SSH command of the TV is needed (or use --out).")
+    data_dir = a.data_dir or f"/media/developer/apps/usr/palm/applications/{a.app_id}/data"
+    app_file = {"kick-app.json": {"client_id": client_id, "client_secret": secret, "redirect_uri": a.redirect_uri}}
+    if a.setup_only:
+        deliver(a, ssh, data_dir, app_file)
+        print("Done. Now open Octane on the TV: Settings > Sign In.")
+        return
 
     verifier = b64url(secrets.token_bytes(48))
     server = http.server.HTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
@@ -142,20 +178,8 @@ def main():
         login = (me.get("data") or [{}])[0].get("name") or login
     except SystemExit:
         pass
-    files = build_files(tokens, login)
-
-    if a.out:
-        os.makedirs(a.out, exist_ok=True)
-        for name, content in files.items():
-            p = os.path.join(a.out, name)
-            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
-                json.dump(content, f)
-        print(f"Signed in as {login}. Files written in {a.out}")
-        return
-    data_dir = a.data_dir or f"/media/developer/apps/usr/palm/applications/{a.app_id}/data"
-    install_on_tv(a.ssh, data_dir, files, a.owner)
-    print(f"Signed in as {login}. Installed on the TV: close Octane and open it again.")
+    deliver(a, ssh, data_dir, {**app_file, **build_files(tokens, login)})
+    print(f"Signed in as {login}. Close Octane on the TV and open it again.")
 
 
 if __name__ == "__main__":

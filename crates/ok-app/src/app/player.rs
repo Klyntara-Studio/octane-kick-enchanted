@@ -397,7 +397,6 @@ impl App {
                         self.screen = Screen::SignIn;
                         self.sign_code = None;
                         self.sign_error = None;
-                        self.sign_url = None;
                         self.signin = Some(signin::SignIn::start(&self.data_dir));
                     } else if self.pl_channel.is_some() {
                         self.ni_focus = 0;

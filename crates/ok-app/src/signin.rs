@@ -1,8 +1,8 @@
 //! Sign In with Kick's official OAuth (see `ok_core::auth`). The Event/SignIn shape of the original screens is kept.
 //!
-//! The page shows a QR code (phone on the same Wi-Fi) and, for people without a phone, OK opens the same address in
-//! the TV's own browser. Either way Kick sends the user to the GitHub Pages bridge, which hands the code to the
-//! listener this thread opened on the TV.
+//! The page shows a QR code and the TV's own address on the local network (for a phone that cannot scan). Either way
+//! the phone is sent to Kick, then to the GitHub Pages bridge, which hands the code to the listener this thread opened
+//! on the TV. Without a phone, `tools/kick-login.py` signs in on a computer and copies the result to the TV.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,8 +14,8 @@ use ok_core::auth;
 use ok_core::i18n::tr;
 
 pub enum Event {
-    /// What the page shows. `code` is empty for Kick (no typed code: the QR / browser carries everything);
-    /// `qr` is the full authorize address, for the QR and for the TV's browser; `uri` is the TV's own address on the
+    /// What the page shows. `code` is empty for Kick (no typed code: the QR / address carries everything);
+    /// `qr` is the full authorize address, for the QR; `uri` is the TV's own address on the
     /// local network, a page that sends a phone on to the same Kick address (for when the QR code cannot be scanned).
     Code { code: String, uri: String, qr: String },
     SignedIn { token: String, login: String },

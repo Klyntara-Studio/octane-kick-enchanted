@@ -271,7 +271,6 @@ impl App {
             while let Ok(ev) = si.rx.try_recv() {
                 match ev {
                     signin::Event::Code { code, uri, qr } => {
-                        self.sign_url = Some(qr.clone());
                         self.sign_code = qrcodegen::QrCode::encode_text(&qr, qrcodegen::QrCodeEcc::Medium).ok().map(|q| (code, uri, q));
                         self.sign_error = None;
                     }
@@ -286,9 +285,6 @@ impl App {
         if let Some((token, login)) = done {
             crate::log(&format!("signed in as {login}"));
             self.signed_in(token, login, catalog);
-            // The sign-in may have finished in the TV browser: bring Octane back in front of it.
-            let p = serde_json::json!({ "id": crate::APP_ID }).to_string();
-            let _ = crate::luna::Luna::helper_call("luna://com.webos.applicationManager/launch", &p, crate::player::TAG_OTHER, false);
         }
         if self.suggest_at.is_some_and(|t| Instant::now() >= t) {
             self.suggest_at = None;

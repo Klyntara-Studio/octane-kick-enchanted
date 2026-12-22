@@ -185,7 +185,6 @@ pub const FR: &[(&str, &str)] = &[
     ("No camera? Open this address in your phone's browser:", "Pas de caméra ? Ouvrez cette adresse dans le navigateur de votre téléphone :"),
     ("No favorites yet", "Aucun favori pour l'instant"),
     ("No live channels", "Aucune chaîne en direct"),
-    ("No phone? Press OK to sign in on this TV's browser.", "Pas de téléphone ? Appuyez sur OK pour utiliser le navigateur de la TV."),
     ("No recent searches", "Aucune recherche récente"),
     ("No results", "Aucun résultat"),
     ("No, cancel", "Non, annuler"),
